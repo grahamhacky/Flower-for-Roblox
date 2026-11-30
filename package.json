@@ -54,7 +54,10 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "shortcutName": "Flower Roblox"
+      "shortcutName": "Flower Roblox",
+      "artifactName": "Flower-Roblox-Setup-${version}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
     },
     "publish": [
       {

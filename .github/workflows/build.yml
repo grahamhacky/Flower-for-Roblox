@@ -39,12 +39,16 @@ jobs:
             dist/*.exe
             dist/latest.yml
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        # Releases v<version from package.json> the first time a version reaches main (or on a v* tag).
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Flower for Roblox $TAG" --generate-notes
+          TAG="v$(node -p "require('./package.json').version")"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [[ "$GITHUB_REF" != refs/tags/* ]]; then echo "$TAG already released; bump the version to publish a new one."; exit 0; fi
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Flower for Roblox $TAG" --notes-file .github/release-notes.md
+          fi
           gh release upload "$TAG" dist/*.exe dist/*.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --clobber

@@ -1,6 +1,6 @@
 ; Flower Roblox — Windows setup
 ; Per-user install (no admin prompt) to %LOCALAPPDATA%\Programs\Flower Roblox.
-; Build: makensis -DVERSION=x.y.z -DSRC=<win-unpacked dir> -DOUT=<setup.exe> build/installer.nsi
+; Build (from build/, so the icon and bitmaps resolve): makensis -DVERSION=x.y.z -DSRC=<win-unpacked dir> -DOUT=<setup.exe> ../tools/flower-setup.nsi
 
 Unicode true
 SetCompressor /SOLID lzma
