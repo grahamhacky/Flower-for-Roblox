@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https://*.rbxcdn.com; media-src 'self' data:; connect-src 'self'" />
+  <title>Flower Roblox</title>
+  <link rel="stylesheet" href="../node_modules/@fontsource/instrument-serif/400.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/instrument-serif/400-italic.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource-variable/inter/index.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/400.css" />
+  <link rel="stylesheet" href="../node_modules/@fontsource/jetbrains-mono/500.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="intro">
+  <canvas id="bloom" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="intro-caption mono" aria-hidden="true"><span>flower</span><span class="dim">roblox</span></div>
+
+  <header class="titlebar">
+    <div class="brand"><span class="glyph">✿</span> flower<span class="dim">/roblox</span></div>
+    <div class="drag"></div>
+    <div class="win">
+      <button data-win="minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></button>
+      <button data-win="maximize" class="max" aria-label="Maximize"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7"/></svg></button>
+      <button data-win="close" class="close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+    </div>
+  </header>
+
+  <!-- compact window shown when a game link on roblox.com opens Flower -->
+  <section class="bootcard" id="boot" hidden>
+    <div class="boot-status">
+      <p class="boot-title" id="boot-title">Getting Roblox ready</p>
+      <div class="bar"><i id="boot-bar"></i></div>
+      <p class="mono boot-text" id="boot-text">Starting</p>
+      <div class="boot-actions" id="boot-actions" hidden>
+        <button class="ghost" id="boot-open">Open Flower</button>
+        <button class="ghost" id="boot-close">Close</button>
+      </div>
+    </div>
+  </section>
+
+  <nav class="rail" aria-label="Sections">
+    <button class="nav active" data-page="home" title="Play">
+      <svg viewBox="0 0 24 24"><path d="M7 5.5v13l11-6.5z"/></svg><span>Play</span>
+    </button>
+    <button class="nav" data-page="engine" title="Engine settings">
+      <svg viewBox="0 0 24 24"><path d="M12 3.5l7.4 4.25v8.5L12 20.5l-7.4-4.25v-8.5z"/><circle cx="12" cy="12" r="2.6"/></svg><span>Engine</span>
+    </button>
+    <button class="nav" data-page="mods" title="Mods">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><circle cx="16.5" cy="16.5" r="3.5"/></svg><span>Mods</span>
+    </button>
+    <button class="nav" data-page="settings" title="Settings">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Settings</span>
+    </button>
+    <button class="nav" data-page="log" title="Log">
+      <svg viewBox="0 0 24 24"><path d="M5 6l4 4-4 4M11 18h8"/></svg><span>Log</span>
+    </button>
+    <div class="rail-foot mono" id="build-tag">v1.0</div>
+  </nav>
+
+  <main>
+    <!-- HOME -->
+    <section class="page active" id="page-home">
+      <div class="account" id="account"></div>
+
+      <div class="hero">
+        <p class="chips mono"><span class="chip"><i id="live-dot"></i><span id="rbx-version">Roblox</span></span><span class="chip" id="chip-engine">Stock</span><span class="chip" id="chip-mods">No mods</span></p>
+        <h1 class="wordmark"><em>Flower</em></h1>
+        <p class="lede">A light, quiet launcher for Roblox. It keeps Roblox up to date on its own, tunes the engine for your PC, and lays your own cursor, font and sounds over the game.</p>
+
+        <div class="play-wrap">
+          <div class="launch-row">
+            <label class="game-field" id="game-field">
+              <span class="ver-cap mono">Game</span>
+              <input type="text" id="game-input" class="mono" placeholder="Roblox app — or paste a link / place ID" spellcheck="false" autocomplete="off" />
+              <button type="button" class="game-clear" id="game-clear" aria-label="Clear" hidden>×</button>
+            </label>
+            <button class="play" id="play">
+              <span class="play-label">Play</span>
+              <span class="play-sub mono" id="play-sub">Roblox app</span>
+            </button>
+          </div>
+          <div class="game-preview" id="game-preview" hidden></div>
+          <div class="status">
+            <div class="bar"><i id="bar"></i></div>
+            <p class="mono" id="status-text">Ready</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="recent" id="recent" hidden>
+        <p class="recent-head mono">Recent <span>click to jump back in</span></p>
+        <div class="recent-list" id="recent-list"></div>
+      </div>
+    </section>
+
+    <!-- ENGINE -->
+    <section class="page" id="page-engine">
+      <div class="page-head">
+        <h2>Engine</h2>
+        <p>Written to Roblox's <span class="mono">ClientAppSettings.json</span> each time you press Play. Only flags on Roblox's <em>allowlist</em> are used, so nothing here can get you flagged.</p>
+      </div>
+      <h3 class="group mono">Presets <span>one click</span></h3>
+      <div class="presets four" id="preset-list"></div>
+      <div id="engine-groups"></div>
+      <h3 class="group mono">Advanced <span>your own flags, merged last</span></h3>
+      <div class="advanced">
+        <div class="adv-col">
+          <textarea id="custom-flags" class="mono" spellcheck="false" placeholder='{ "FIntDebugForceMSAASamples": "4" }'></textarea>
+          <p class="mono adv-note" id="custom-note">Optional. Roblox ignores flags that aren't on its allowlist.</p>
+        </div>
+        <pre class="ascii-box mono" id="flags-preview"></pre>
+      </div>
+    </section>
+
+    <!-- MODS -->
+    <section class="page" id="page-mods">
+      <div class="page-head">
+        <h2>Mods</h2>
+        <p>Looks and sounds laid over Roblox right before it starts. Switch one off and Roblox's original is back next launch.</p>
+      </div>
+
+      <div class="bundle" id="bundle">
+        <pre class="bundle-art mono" aria-hidden="true">  .-.-.
+ ( (@) )
+  '-'-'
+    |  </pre>
+        <div class="bundle-text">
+          <b>The Flower look</b>
+          <span>Flower UI, the Flower cursor, Inter and Soft sounds — all at once.</span>
+        </div>
+        <button type="button" class="bundle-btn" id="bundle-btn">Apply</button>
+      </div>
+
+      <div id="gallery"></div>
+
+      <h3 class="group mono">Your own <span>overrides the gallery</span></h3>
+      <div class="settings">
+        <div class="field">
+          <div class="label"><b>Custom cursor</b><span>Any PNG. 64×64 with the tip in the centre matches Roblox's own.</span></div>
+          <div class="control cursor-ctl">
+            <button type="button" class="ghost" id="cursor-pick">Choose PNG</button>
+            <button type="button" class="ghost" id="cursor-clear">Reset</button>
+            <span class="cursor-prev" id="cursor-prev" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label"><b>Custom font</b><span>Use one font for every text in Roblox. .ttf or .otf.</span></div>
+          <div class="control path">
+            <input type="text" id="font-name" class="mono" placeholder="None" readonly />
+            <button type="button" class="ghost" id="font-pick">Choose</button>
+            <button type="button" class="ghost" id="font-clear">Reset</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label"><b>Modifications folder</b><span>Drop in files using Roblox's folder layout to replace sounds, textures and more.</span></div>
+          <div class="control path">
+            <input type="text" id="mods-count" class="mono" readonly />
+            <button type="button" class="ghost" id="mods-open">Open folder</button>
+          </div>
+        </div>
+      </div>
+      <h3 class="group mono">Discord <span>rich presence</span></h3>
+      <div class="settings">
+        <div class="field">
+          <div class="label"><b>Show what you're playing</b><span>Game name, icon and time played on your Discord profile.</span></div>
+          <div class="control"><label class="switch"><input type="checkbox" id="discordPresence" /><span></span></label></div>
+        </div>
+        <div class="field">
+          <div class="label"><b>Discord App ID</b><span>Create a free app named "Roblox" at discord.com/developers and paste its Application ID.</span></div>
+          <div class="control path">
+            <input type="text" id="discordAppId" class="mono" inputmode="numeric" placeholder="e.g. 1312345678901234567" spellcheck="false" />
+            <button type="button" class="ghost" id="discord-help">Guide</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="page" id="page-settings">
+      <div class="page-head">
+        <h2>Settings</h2>
+        <p>Saved as you change them.</p>
+      </div>
+      <form class="settings" id="settings" autocomplete="off">
+        <div class="field">
+          <div class="label"><b>Bloom</b><span>The launcher flower. Auto follows the seasons.</span></div>
+          <div class="control"><div class="seg" id="bloom-themes" role="radiogroup" aria-label="Bloom style"></div></div>
+        </div>
+        <div class="field">
+          <div class="label"><b>Roblox username</b><span>Shows your avatar on the home screen. Public info only — Flower never asks for your password.</span></div>
+          <div class="control path">
+            <input type="text" id="username" class="mono" placeholder="e.g. Builderman" spellcheck="false" />
+            <button type="button" class="ghost" id="username-save">Save</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="label"><b>Open Roblox links with Flower</b><span>Pressing Play on roblox.com goes through Flower, so your engine settings and mods apply.</span></div>
+          <div class="control inline"><label class="switch"><input type="checkbox" id="registerProtocol" /><span></span></label><span class="mono proto-state" id="proto-state"></span></div>
+        </div>
+        <div class="field">
+          <div class="label"><b>Close launcher when Roblox starts</b><span>Flower keeps running quietly for Discord presence until Roblox closes.</span></div>
+          <div class="control"><label class="switch"><input type="checkbox" id="closeOnLaunch" /><span></span></label></div>
+        </div>
+        <div class="field">
+          <div class="label"><b>Roblox install</b><span id="install-desc">Updated automatically before every launch.</span></div>
+          <div class="control path">
+            <input type="text" id="install-state" class="mono" readonly />
+            <button type="button" class="ghost" id="install-open">Open</button>
+            <button type="button" class="ghost" id="install-reset">Reinstall</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <!-- LOG -->
+    <section class="page" id="page-log">
+      <div class="page-head row">
+        <div><h2>Log</h2><p>What Flower did, and which games Roblox joined.</p></div>
+        <div class="actions"><button class="ghost" id="copy-log">Copy</button><button class="ghost" id="clear-log">Clear</button></div>
+      </div>
+      <pre class="log mono" id="log"></pre>
+    </section>
+  </main>
+
+  <div class="update-banner" id="update-banner" hidden>
+    <span class="update-dot"></span>
+    <span id="update-text">A new version of Flower is available.</span>
+    <button class="update-btn" id="update-action">Update</button>
+    <button class="update-x" id="update-dismiss" aria-label="Dismiss">×</button>
+  </div>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="bloom.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

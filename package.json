@@ -1,0 +1,78 @@
+{
+  "name": "flower-roblox",
+  "productName": "Flower Roblox",
+  "version": "1.1.2",
+  "description": "Flower launcher for Roblox: installs and updates Roblox, engine settings, mods and Discord presence",
+  "main": "main.js",
+  "author": "Vizezx",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/deploy.test.js && node test/units.test.js",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/instrument-serif": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "electron-updater": "^6.3.9",
+    "pngjs": "^7.0.0",
+    "yauzl": "^2.10.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "dev.flowerclient.roblox",
+    "productName": "Flower Roblox",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "renderer/**/*",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "protocols": [
+      {
+        "name": "Roblox",
+        "schemes": [
+          "roblox",
+          "roblox-player"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Flower Roblox"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "grahamhacky",
+        "repo": "Flower-for-Roblox",
+        "releaseType": "release"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "resources/packs",
+        "to": "packs",
+        "filter": [
+          "**/*",
+          "!_previews/**"
+        ]
+      }
+    ]
+  }
+}
