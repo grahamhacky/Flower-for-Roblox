@@ -31,6 +31,8 @@ app.on('browser-window-created', (_e, w) => {
     }
     await js(`document.querySelector('.nav[data-page=mods]').click(); document.querySelector('#bundle-btn').click()`);
     await wait(1800); await shot('6-mods-flower-look');
+    await js(`document.querySelector('.group .shuffle') && document.querySelector('#page-mods').scrollTo(0, document.querySelector('.packs.skies').offsetTop - 160)`);
+    await wait(2500); await shot('7s-mods-skies');
     await js(`document.querySelector('#page-mods').scrollTop = 520`);
     await wait(900); await shot('7-mods-gallery');
     await js(`document.querySelector('#page-mods').scrollTop = 1000`); await wait(900); await shot('7b-mods-fonts');

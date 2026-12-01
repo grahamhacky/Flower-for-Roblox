@@ -118,7 +118,16 @@ function fontOverlay(versionDir, spec) {
 function plan(versionDir, settings, resourcesDir, log = () => {}) {
   const overlay = {};
   let font = null;
-  for (const pack of packs.active(settings.packs)) {
+  let chosen = packs.active(settings.packs);
+  if (settings.skyShuffle) {
+    const skies = packs.skyPacks();
+    if (skies.length) {
+      const pick = skies[Math.floor(Math.random() * skies.length)];
+      chosen = [...chosen.filter((p) => p.group !== 'sky'), pick];
+      log(`Sky shuffle: ${pick.name}`);
+    }
+  }
+  for (const pack of chosen) {
     Object.assign(overlay, packs.packFiles(resourcesDir, pack));
     if (pack.tint) Object.assign(overlay, packs.tintFiles(versionDir, pack, (dirs) => listOriginals(versionDir, dirs), (rel) => original(versionDir, rel), log));
     if (pack.font) font = packs.packFont(resourcesDir, pack) || font;

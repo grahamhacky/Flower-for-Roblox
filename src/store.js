@@ -15,6 +15,7 @@ const DEFAULTS = {
   flags: {},               // engine setting values keyed by setting id (see flags.js)
   customFlags: '',         // raw JSON the user typed on the Engine page
   packs: {},               // gallery packs that are on, keyed by pack id (see packs.js)
+  skyShuffle: false,       // pick a random sky every launch
   cursor: '',              // absolute path to your own cursor PNG | ''
   font: '',                // absolute path to a .ttf/.otf | ''
   recent: [],              // [{ placeId, universeId, name, creator, icon, at }]

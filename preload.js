@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('flower', {
     set: (id, on) => call('packs:set', id, on),
     bundle: (key, on) => call('packs:bundle', key, on),
     preview: (id) => call('packs:preview', id),
+    import: (kind) => call('packs:import', kind),
+    remove: (id) => call('packs:remove', id),
   },
   protocol: { status: () => call('protocol:status') },
   launch: {

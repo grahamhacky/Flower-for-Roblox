@@ -29,16 +29,22 @@ Get **Flower Roblox Setup** from [Releases](https://github.com/grahamhacky/Flowe
   allowlisted flags only. Custom flags that aren't on the list are marked yellow, because Roblox ignores them.
 
 **Mods** (gallery)
-- **The Flower look:** one click turns on Flower UI, the Flower cursor, Inter and Soft sounds.
+- **The Flower look:** one click turns on Flower UI, the Flower cursor, Inter, Soft sounds and the Dusk sky.
 - **Flower UI** (experimental): tints Roblox's top-bar, menu and app icons rose, and replaces the loading spinner.
   The tint is applied on your PC to your own Roblox files at launch, so none of Roblox's images ship with Flower.
+- **Skies:** Flower Dusk, Pastel, Clear Day, Night Bloom, Aurora, Deep Space, plus **Shuffle each launch**.
+  Skies replace Roblox's default sky, so they show in games that don't set their own.
+- **Sky from a 360° photo:** pick any equirectangular panorama (PNG/JPG, about 2:1) and Flower turns it into a seamless sky.
+- **Import pack (.zip):** texture packs (`PlatformContent/pc/textures/...`), sky packs (`sky512_*.tex`) or anything in Roblox's
+  layout. Packs made for Bloxstrap-style launchers work, including ones nested in a folder.
 - **Cursors:** Flower, Dot, Crosshair, Ring, Arrow.
 - **Sounds:** Soft (jump, land, footsteps, swim, falling, death), Pop (death only), Quiet steps.
 - **Fonts:** Inter, Nunito, JetBrains Mono (OFL-licensed; regular and bold faces).
 - **Your own:** a custom cursor PNG, a custom .ttf/.otf, and the Modifications folder (Roblox's layout, e.g. `content/sounds/uuhhh.mp3` is the death sound).
-- Cursor, sound and font packs are pick-one. Your own files win over the gallery.
+- Cursor, sound, font and sky packs are pick-one. Your own files win over the gallery.
 - Originals are backed up and restored when you switch anything off. No reinstall needed.
-- `tools/make_assets.py` regenerates every bundled cursor, sound, spinner and font.
+- `tools/make_assets.py` and `tools/make_skies.py` regenerate every bundled cursor, sound, spinner, font and sky.
+  Sky faces follow Roblox's own layout (Bk → Rt → Ft → Lf turning right), checked against the default sky's edges.
 
 **Discord presence**
 - Shows the game name, icon, creator and time played, with a "View game" button.

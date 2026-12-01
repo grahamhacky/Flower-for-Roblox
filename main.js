@@ -1,13 +1,14 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } = require('electron');
 const store = require('./src/store');
 const paths = require('./src/paths');
 const deploy = require('./src/deploy');
 const flags = require('./src/flags');
 const mods = require('./src/mods');
 const packs = require('./src/packs');
+const importer = require('./src/importer');
 const api = require('./src/roblox-api');
 const { Launcher, robloxStatus } = require('./src/launch');
 const { Presence } = require('./src/discord');
@@ -156,7 +157,7 @@ ipcMain.on('window', (e, action) => {
 handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, log: logLines.slice(-400), running: launcher.running, busy: launcher.busy, current: launcher.current }));
 handle('settings:get', () => store.load());
 handle('settings:set', (patch) => {
-  const allowed = ['bloomTheme', 'discordPresence', 'discordAppId', 'closeOnLaunch', 'preset', 'flags', 'customFlags', 'registerProtocol'];
+  const allowed = ['bloomTheme', 'discordPresence', 'discordAppId', 'closeOnLaunch', 'preset', 'flags', 'customFlags', 'registerProtocol', 'skyShuffle'];
   const clean = Object.fromEntries(Object.entries(patch || {}).filter(([k]) => allowed.includes(k)));
   if ('discordAppId' in clean) clean.discordAppId = String(clean.discordAppId).replace(/\D/g, '').slice(0, 24);
   if ('registerProtocol' in clean) registerProtocols(!!clean.registerProtocol);
@@ -231,6 +232,38 @@ handle('packs:bundle', (key, on) => {
   return packs.describe(next);
 });
 handle('packs:preview', (id) => packs.previewData(RES, id));
+
+/** Reads PNG or JPG through Electron into RGBA. */
+function decodeImage(file) {
+  const img = nativeImage.createFromPath(file);
+  if (img.isEmpty()) return importer.decodePngFile(file);
+  const { width, height } = img.getSize();
+  const data = Buffer.from(img.toBitmap()); // BGRA
+  for (let i = 0; i < data.length; i += 4) { const b = data[i]; data[i] = data[i + 2]; data[i + 2] = b; }
+  return { width, height, data };
+}
+handle('packs:import', async (kind) => {
+  const owner = BrowserWindow.getFocusedWindow() || win;
+  if (kind === 'panorama') {
+    const r = await dialog.showOpenDialog(owner, { title: 'Choose a 360° panorama', filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }], properties: ['openFile'] });
+    if (r.canceled) return null;
+    log(`Making a sky from ${path.basename(r.filePaths[0])}…`);
+    const pack = importer.importPanorama(r.filePaths[0], { decodeFile: decodeImage });
+    log(`Sky "${pack.name}" added.`);
+    return pack;
+  }
+  const r = await dialog.showOpenDialog(owner, { title: 'Import a sky or texture pack', filters: [{ name: 'Zip', extensions: ['zip'] }], properties: ['openFile'] });
+  if (r.canceled) return null;
+  const pack = await importer.importZip(r.filePaths[0], { decodeFile: decodeImage });
+  log(`Imported "${pack.name}" (${pack.category}).`);
+  return pack;
+});
+handle('packs:remove', (id) => {
+  const s = store.load();
+  importer.removePack(id);
+  if (s.packs[id]) { const next = { ...s.packs }; delete next[id]; store.save({ packs: next }); }
+  return packs.describe(store.load().packs);
+});
 handle('mods:cursor', async (choice) => {
   if (choice === 'pick') {
     const r = await dialog.showOpenDialog(win, { title: 'Choose a cursor image', filters: [{ name: 'PNG image', extensions: ['png'] }], properties: ['openFile'] });

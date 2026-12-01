@@ -1,14 +1,14 @@
 {
   "name": "flower-roblox",
   "productName": "Flower Roblox",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "Flower launcher for Roblox: installs and updates Roblox, engine settings, mods and Discord presence",
   "main": "main.js",
   "author": "Vizezx",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/deploy.test.js && node test/units.test.js",
+    "test": "node test/deploy.test.js && node test/units.test.js && node test/skies.test.js",
     "dist": "electron-builder --win --publish never"
   },
   "dependencies": {
@@ -70,11 +70,7 @@
     "extraResources": [
       {
         "from": "resources/packs",
-        "to": "packs",
-        "filter": [
-          "**/*",
-          "!_previews/**"
-        ]
+        "to": "packs"
       }
     ]
   }

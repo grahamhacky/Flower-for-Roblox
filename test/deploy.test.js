@@ -163,7 +163,7 @@ const server = http.createServer((req, res) => {
   on = packs.toggle(on, 'cursor-ring', true);
   assert.deepStrictEqual(Object.keys(on), ['cursor-ring'], 'one cursor at a time');
   on = packs.applyBundle(on, 'flower');
-  assert.deepStrictEqual(Object.keys(on).sort(), ['cursor-flower', 'flower-ui', 'font-inter', 'sounds-soft']);
+  assert.deepStrictEqual(Object.keys(on).sort(), ['cursor-flower', 'flower-ui', 'font-inter', 'sky-dusk', 'sounds-soft']);
   for (const p of packs.PACKS) {
     const files = packs.packFiles(res, p);
     assert.ok(Object.keys(files).length || p.font || p.tint, `${p.id} has content`);

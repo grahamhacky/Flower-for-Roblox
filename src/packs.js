@@ -6,7 +6,10 @@
  *   • files   — everything under resources/packs/<id>/content (same layout as Roblox)
  *   • font    — Regular/Bold TTFs that every Roblox font family is pointed at
  *   • tint    — recolours Roblox's own UI images on your PC at launch (nothing of Roblox's is shipped)
- * Packs in the same `group` are mutually exclusive (one cursor, one font, one sound set).
+ * Packs in the same `group` are mutually exclusive (one cursor, one font, one sound set, one sky).
+ *
+ * Imported packs (a .zip in Roblox's layout, or a sky made from a 360° photo) live in
+ * %LOCALAPPDATA%\Flower Roblox\Packs\<id>\ with a pack.json, and behave exactly like built-in ones.
  */
 const fs = require('fs');
 const path = require('path');
@@ -41,21 +44,52 @@ const PACKS = [
   { id: 'font-inter', name: 'Inter', category: 'Fonts', group: 'font', desc: 'The clean sans-serif Flower itself uses.', preview: 'font', font: { family: 'Inter' } },
   { id: 'font-rounded', name: 'Nunito', category: 'Fonts', group: 'font', desc: 'Soft and rounded, easy to read.', preview: 'font', font: { family: 'Nunito' } },
   { id: 'font-mono', name: 'JetBrains Mono', category: 'Fonts', group: 'font', desc: 'Monospace, like Flower\'s labels.', preview: 'font', font: { family: 'JetBrains Mono' } },
+  { id: 'sky-dusk', name: 'Flower Dusk', category: 'Skies', group: 'sky', desc: 'Rose and peach sunset with soft clouds.', preview: 'sky' },
+  { id: 'sky-pastel', name: 'Pastel', category: 'Skies', group: 'sky', desc: 'Lilac and blush with big soft clouds.', preview: 'sky' },
+  { id: 'sky-clear', name: 'Clear Day', category: 'Skies', group: 'sky', desc: 'Clean blue gradient and a bright sun. No clouds.', preview: 'sky' },
+  { id: 'sky-night', name: 'Night Bloom', category: 'Skies', group: 'sky', desc: 'Stars, a pink nebula and the moon.', preview: 'sky' },
+  { id: 'sky-aurora', name: 'Aurora', category: 'Skies', group: 'sky', desc: 'Green-to-pink northern lights over a starry night.', preview: 'sky' },
+  { id: 'sky-space', name: 'Deep Space', category: 'Skies', group: 'sky', desc: 'Black sky, dense stars and the Milky Way.', preview: 'sky' },
 ];
 
+const ROOTS = ['content', 'PlatformContent', 'ExtraContent'];
+const SKY_FACES = ['bk', 'dn', 'ft', 'lf', 'rt', 'up'];
+
+/* ---------------- imported packs ---------------- */
+const userDir = () => path.join(paths.root(), 'Packs');
+
+function userPacks() {
+  const out = [];
+  let names = [];
+  try { names = fs.readdirSync(userDir()); } catch { return out; }
+  for (const id of names) {
+    try {
+      const meta = JSON.parse(fs.readFileSync(path.join(userDir(), id, 'pack.json'), 'utf8'));
+      out.push({ ...meta, id, imported: true, dir: path.join(userDir(), id) });
+    } catch { /* not a pack */ }
+  }
+  return out.sort((a, b) => (a.created || 0) - (b.created || 0));
+}
+
+const all = () => [...PACKS, ...userPacks()];
+
 const BUNDLES = {
-  flower: { name: 'The Flower look', packs: ['flower-ui', 'cursor-flower', 'font-inter', 'sounds-soft'] },
+  flower: { name: 'The Flower look', packs: ['flower-ui', 'cursor-flower', 'font-inter', 'sounds-soft', 'sky-dusk'] },
 };
 
-const byId = (id) => PACKS.find((p) => p.id === id);
-const packDir = (resourcesDir, id) => path.join(resourcesDir, 'packs', id);
+const byId = (id) => all().find((p) => p.id === id);
+const packDir = (resourcesDir, id) => {
+  const p = byId(id);
+  return p && p.dir ? p.dir : path.join(resourcesDir, 'packs', id);
+};
+const skyPacks = () => all().filter((p) => p.group === 'sky');
 
 /** Returns a new enabled-map with `id` toggled, keeping groups exclusive. */
 function toggle(enabled, id, on) {
   const pack = byId(id);
   if (!pack) throw new Error('Unknown pack: ' + id);
   const next = { ...enabled };
-  if (on && pack.group) for (const p of PACKS) if (p.group === pack.group) delete next[p.id];
+  if (on && pack.group) for (const p of all()) if (p.group === pack.group) delete next[p.id];
   if (on) next[id] = true; else delete next[id];
   return next;
 }
@@ -67,7 +101,7 @@ function applyBundle(enabled, key) {
 }
 
 /** Active packs in gallery order. */
-const active = (enabled) => PACKS.filter((p) => enabled && enabled[p.id]);
+const active = (enabled) => all().filter((p) => enabled && enabled[p.id]);
 
 /** Plain files a pack lays over Roblox: { rel: abs }. */
 function packFiles(resourcesDir, pack) {
@@ -82,7 +116,7 @@ function packFiles(resourcesDir, pack) {
       else out[path.relative(base, full).split(path.sep).join('/')] = full;
     }
   };
-  walk(path.join(base, 'content'));
+  for (const r of ROOTS) walk(path.join(base, r));
   return out;
 }
 
@@ -155,7 +189,7 @@ function tintFiles(versionDir, pack, listOriginals, original, log = () => {}) {
 /** Public list for the renderer. */
 function describe(enabled) {
   return {
-    packs: PACKS.map((p) => ({ id: p.id, name: p.name, category: p.category, group: p.group || null, desc: p.desc, tag: p.tag || '', preview: p.preview, hasSample: !!p.sample, font: p.font || null, on: !!(enabled && enabled[p.id]) })),
+    packs: all().map((p) => ({ id: p.id, name: p.name, category: p.category, group: p.group || null, desc: p.desc, tag: p.tag || (p.imported ? 'Imported' : ''), preview: p.preview, hasSample: !!p.sample, font: p.font || null, imported: !!p.imported, on: !!(enabled && enabled[p.id]) })),
     bundles: Object.entries(BUNDLES).map(([key, b]) => ({ key, name: b.name, packs: b.packs, on: b.packs.every((id) => enabled && enabled[id]) })),
   };
 }
@@ -170,7 +204,9 @@ function previewData(resourcesDir, id) {
   if (p.preview === 'spinner') return { image: url(path.join(dir, 'content/textures/ui/LoadingScreen/LoadingSpinner.png'), 'image/png') };
   if (p.preview === 'sound') return { audio: p.sample ? url(path.join(dir, ...p.sample.split('/')), 'audio/mpeg') : '' };
   if (p.preview === 'font') return { font: url(path.join(dir, 'fonts', 'Regular.ttf'), 'font/ttf') };
+  if (p.preview === 'sky') return { image: url(p.imported ? path.join(dir, 'preview.png') : path.join(resourcesDir, 'packs', '_previews', id + '.png'), 'image/png') };
+  if (p.preview === 'image') return { image: url(path.join(dir, 'preview.png'), 'image/png') };
   return {};
 }
 
-module.exports = { PACKS, BUNDLES, byId, toggle, applyBundle, active, packFiles, packFont, tintFiles, tintBuffer, describe, previewData };
+module.exports = { PACKS, BUNDLES, ROOTS, SKY_FACES, byId, all, userDir, userPacks, skyPacks, toggle, applyBundle, active, packFiles, packFont, tintFiles, tintBuffer, describe, previewData };

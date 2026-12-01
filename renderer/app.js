@@ -322,7 +322,11 @@ async function renderPreview() {
 }
 
 /* ---------------- mods page: gallery ---------------- */
-const CATEGORY_NOTES = { Interface: 'roblox, but flower', Cursors: 'pick one', Sounds: 'pick one', Fonts: 'pick one' };
+const CATEGORY_NOTES = {
+  Interface: 'roblox, but flower', Skies: 'pick one · shows in games that use Roblox\'s default sky', Textures: 'world materials',
+  Cursors: 'pick one', Sounds: 'pick one', Fonts: 'pick one', Imported: 'your packs',
+};
+const CATEGORY_ORDER = ['Interface', 'Skies', 'Textures', 'Cursors', 'Sounds', 'Fonts', 'Imported'];
 const previews = {};
 const loadedFonts = new Set();
 let galleryAudio = null;
@@ -334,6 +338,9 @@ async function preview(id) {
 
 function previewHtml(p) {
   if (p.preview === 'cursor') return `<div class="pv pv-cursor" data-pv="${p.id}"></div>`;
+  if (p.preview === 'sky') return `<div class="pv pv-sky" data-pv="${p.id}" data-pan="1"><span class="pv-empty mono">no preview</span></div>`;
+  if (p.preview === 'image') return `<div class="pv pv-image" data-pv="${p.id}"></div>`;
+  if (p.preview === 'none') return `<div class="pv pv-files mono">PlatformContent/<br>pc/textures/…</div>`;
   if (p.preview === 'spinner') return `<div class="pv pv-spinner"><span data-pv="${p.id}"></span><i class="pv-arrow mono">→</i><i class="pv-swatch w"></i><i class="pv-swatch"></i></div>`;
   if (p.preview === 'font') return `<div class="pv pv-font" data-font="${p.id}">Aa <small>Hello Roblox</small></div>`;
   if (p.preview === 'sound') return `<div class="pv pv-sound mono">${p.hasSample ? `<button type="button" class="pv-play" data-play="${p.id}" aria-label="Play sample">▶</button>` : ''}<span>▁▂▅▇▅▃▂▁▂▃▁</span></div>`;
@@ -343,7 +350,15 @@ function previewHtml(p) {
 async function hydratePreviews() {
   for (const el of $$('[data-pv]')) {
     const d = await preview(el.dataset.pv);
-    if (d.image) el.style.backgroundImage = `url("${d.image}")`;
+    if (!d.image) continue;
+    el.style.backgroundImage = `url("${d.image}")`;
+    el.classList.add('has-img');
+    if (el.dataset.pan) {
+      // pan the 360° strip so the sky slowly turns; the strip loops seamlessly
+      const img = new Image();
+      img.onload = () => { const w = Math.round((img.width / img.height) * el.clientHeight); el.style.setProperty('--pan', `-${w}px`); el.style.animationDuration = `${Math.max(18, w / 22)}s`; };
+      img.src = d.image;
+    }
   }
   for (const el of $$('[data-font]')) {
     const id = el.dataset.font;
@@ -363,10 +378,21 @@ async function renderGallery() {
   state.packs = data;
   const cats = [];
   for (const p of data.packs) { let c = cats.find((x) => x.name === p.category); if (!c) cats.push(c = { name: p.category, list: [] }); c.list.push(p); }
+  if (!cats.some((c) => c.name === 'Textures')) cats.push({ name: 'Textures', list: [] });
+  const rank = (n) => { const i = CATEGORY_ORDER.indexOf(n); return i < 0 ? 99 : i; };
+  cats.sort((x, y) => rank(x.name) - rank(y.name));
+  const shuffle = !!(state.settings && state.settings.skyShuffle);
   $('#gallery').innerHTML = cats.map((c) => `
-    <h3 class="group mono">${esc(c.name)} <span>${esc(CATEGORY_NOTES[c.name] || '')}</span></h3>
-    <div class="packs">${c.list.map((p) => `
+    <h3 class="group mono">${esc(c.name)} <span>${esc(CATEGORY_NOTES[c.name] || '')}</span>${c.name === 'Skies' ? `
+      <label class="shuffle mono"><span>Shuffle each launch</span><span class="switch small"><input type="checkbox" id="sky-shuffle" ${shuffle ? 'checked' : ''} /><span></span></span></label>` : ''}</h3>
+    <div class="packs ${c.name === 'Skies' ? 'skies' : ''} ${shuffle && c.name === 'Skies' ? 'shuffling' : ''}">${c.list.length ? '' : c.name === 'Textures' ? `
+      <div class="pack empty">
+        <div class="pv pv-files mono">PlatformContent/<br>pc/textures/…</div>
+        <div class="pack-text"><b>Add a texture pack</b><span>Import a .zip with Roblox's folder layout — old-school textures, HD packs, dark packs.</span></div>
+        <button type="button" class="ghost" data-import="zip">Import .zip</button>
+      </div>` : ''}${c.list.map((p) => `
       <div class="pack ${p.on ? 'on' : ''}" data-pack="${p.id}" role="switch" aria-checked="${p.on}" tabindex="0">
+        ${p.imported ? `<button type="button" class="pack-x" data-remove-pack="${p.id}" aria-label="Remove ${esc(p.name)}">×</button>` : ''}
         ${previewHtml(p)}
         <div class="pack-text">
           <b>${esc(p.name)}${p.tag ? ` <em class="mono">${esc(p.tag)}</em>` : ''}</b>
@@ -390,11 +416,42 @@ async function togglePack(id) {
     await api.packs.set(id, !p.on);
     await renderGallery();
     renderYourOwn();
-    if (!p.on && p.group) toast(`${p.name} ${p.category === 'Cursors' ? 'cursor' : p.category === 'Fonts' ? 'font' : 'sounds'} on. Applies next time Roblox starts.`);
+    const kind = { Cursors: 'cursor', Fonts: 'font', Sounds: 'sounds', Skies: 'sky' }[p.category];
+    if (!p.on && kind) toast(`${p.name} ${kind} on. Applies next time Roblox starts.`);
   } catch (e) { toast(e.message, 'error'); }
 }
 
+async function importPack(kind) {
+  try {
+    setStatus(kind === 'panorama' ? 'Making your sky…' : 'Importing pack…');
+    const pack = await api.packs.import(kind);
+    setStatus(state.running ? 'Roblox is open' : 'Ready');
+    if (!pack) return;
+    await api.packs.set(pack.id, true);
+    await renderGallery();
+    toast(`${pack.name} added to ${pack.category} and turned on. It applies next time Roblox starts.`);
+  } catch (e) { setStatus('Ready'); toast(e.message, 'error', 9000); }
+}
+$('#import-zip').addEventListener('click', () => importPack('zip'));
+$('#import-pano').addEventListener('click', () => importPack('panorama'));
+
+$('#gallery').addEventListener('change', async (e) => {
+  if (e.target.id !== 'sky-shuffle') return;
+  await save({ skyShuffle: e.target.checked });
+  document.querySelector('.packs.skies').classList.toggle('shuffling', e.target.checked);
+  toast(e.target.checked ? 'A random sky every time Roblox starts.' : 'Sky shuffle off.');
+});
+
 $('#gallery').addEventListener('click', async (e) => {
+  if (e.target.closest('.shuffle')) return;
+  const imp = e.target.closest('[data-import]');
+  if (imp) { importPack(imp.dataset.import); return; }
+  const rm = e.target.closest('[data-remove-pack]');
+  if (rm) {
+    e.stopPropagation();
+    try { await api.packs.remove(rm.dataset.removePack); delete previews[rm.dataset.removePack]; await renderGallery(); toast('Pack removed.'); } catch (err) { toast(err.message, 'error'); }
+    return;
+  }
   const play = e.target.closest('[data-play]');
   if (play) {
     e.stopPropagation();
