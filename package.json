@@ -1,7 +1,7 @@
 {
   "name": "flower-roblox",
   "productName": "Flower Roblox",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Flower launcher for Roblox: installs and updates Roblox, engine settings, mods and Discord presence",
   "main": "main.js",
   "author": "Vizezx",

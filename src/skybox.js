@@ -16,7 +16,9 @@ const FACES = {
   up: [[0, 1, 0], [0, 0, 1], [-1, 0, 0]],
   dn: [[0, -1, 0], [0, 0, 1], [1, 0, 0]],
 };
-const FACE_FILE = (f) => `content/textures/sky/sky512_${f}.tex`;
+// Current Roblox builds ship the six default faces in content-textures3.zip, which unpacks to
+// PlatformContent/pc/textures/sky/. (content/textures/ has no sky folder any more.)
+const FACE_FILE = (f) => `PlatformContent/pc/textures/sky/sky512_${f}.tex`;
 
 /** Bilinear sample of an RGBA image at (u, v) in 0..1, wrapping horizontally. */
 function sample(img, u, v, out, o) {

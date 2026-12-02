@@ -88,8 +88,9 @@ class Launcher extends EventEmitter {
     this.busy = true;
     try {
       const progress = (p) => this.emit('progress', p);
-      const { dir, guid } = await deploy.ensure(progress, this.log);
       const settings = store.load();
+      const launchOptions = flags.launchOptions(settings.flags);
+      const { dir, guid } = await deploy.ensure(progress, this.log, { preferInstalled: launchOptions.preferInstalled });
 
       progress({ pct: 0.99, text: 'Applying engine settings' });
       const written = flags.write(dir, settings.flags, settings.customFlags);
@@ -107,11 +108,22 @@ class Launcher extends EventEmitter {
         child.once('error', (e) => reject(new Error(`Couldn't start Roblox: ${e.message}`)));
       });
       child.unref();
+      this.raisePriority(child.pid, launchOptions.priority);
       this.setRunning(true, started);
       this.monitor();
     } finally {
       this.busy = false;
     }
+  }
+
+  /** Best effort: ask Windows for a higher CPU priority for the game we just started. */
+  raisePriority(pid, priority) {
+    if (process.platform !== 'win32' || !pid || !priority || priority === 'Normal') return;
+    const ps = `$p = Get-Process -Id ${Number(pid)} -ErrorAction SilentlyContinue; if ($p) { $p.PriorityClass = '${priority === 'High' ? 'High' : 'AboveNormal'}' }`;
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], { windowsHide: true, timeout: 5000 }, (err) => {
+      if (err) this.log(`[warn] Couldn't raise Roblox's CPU priority: ${err.message}`);
+      else this.log(`Roblox CPU priority set to ${priority}.`);
+    });
   }
 
   setRunning(on, since) {

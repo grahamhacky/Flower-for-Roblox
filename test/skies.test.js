@@ -10,6 +10,7 @@ const { PNG } = require('pngjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'flower-sky-'));
 process.env.FLOWER_ROBLOX_HOME = path.join(tmp, 'home');
 const skybox = require('../src/skybox');
+const tex = require('../src/tex');
 const packs = require('../src/packs');
 const importer = require('../src/importer');
 const mods = require('../src/mods');
@@ -34,23 +35,29 @@ function seams(F) {
     'dn~lf': diff(rev(row(F.dn, n)), row(F.lf, n)), 'dn~rt': diff(row(F.dn, 0), row(F.rt, n)),
   };
 }
-const readTex = (file) => { const p = PNG.sync.read(fs.readFileSync(file)); return { width: p.width, height: p.height, data: p.data }; };
+// sky faces are DDS (DXT1), exactly like Roblox's own sky512_*.tex
+const readTex = (file) => tex.decodeDDS(fs.readFileSync(file));
 
-// 1) bundled skies: six PNG faces each, seamless with Roblox's layout
-for (const p of packs.PACKS.filter((x) => x.group === 'sky')) {
+// 0) Roblox reads the default faces from PlatformContent/pc/textures/sky (content-textures3.zip)
+assert.strictEqual(skybox.FACE_FILE('bk'), 'PlatformContent/pc/textures/sky/sky512_bk.tex');
+
+// 1) bundled skies: six DDS (DXT1) faces each, seamless with Roblox's layout
+const SKIES = packs.PACKS.filter((x) => x.group === 'sky');
+assert.strictEqual(SKIES.length, 10, 'ten bundled skies');
+for (const p of SKIES) {
   const F = {};
   for (const f of packs.SKY_FACES) {
     const file = path.join(res, 'packs', p.id, ...skybox.FACE_FILE(f).split('/'));
     assert.ok(fs.existsSync(file), `${p.id} ${f}`);
     F[f] = readTex(file);
-    assert.strictEqual(F[f].width, 1024);
+    assert.strictEqual(F[f].width, 512);
   }
   const s = seams(F);
   const worst = Math.max(...Object.values(s));
   assert.ok(worst < 6, `${p.id} seam ${JSON.stringify(s)}`);
   assert.ok(fs.existsSync(path.join(res, 'packs', '_previews', p.id + '.png')), `${p.id} preview`);
 }
-console.log('✓ 6 bundled skies are complete and seamless in Roblox\'s face layout');
+console.log(`✓ ${SKIES.length} bundled skies are complete and seamless in Roblox's face layout`);
 
 // 2) panorama → faces: smooth test panorama stays seamless, and a wrong layout would not be
 const W = 512, H = 256;
@@ -106,7 +113,7 @@ with zipfile.ZipFile(sys.argv[1], 'w') as z:
   const skyZip = zip('Purple Night.zip', Object.fromEntries(packs.SKY_FACES.map((f) => [`Purple Night/sky512_${f}.tex`, face])));
   const z1 = await importer.importZip(skyZip);
   assert.strictEqual(z1.category, 'Skies');
-  assert.ok(fs.existsSync(path.join(packs.byId(z1.id).dir, 'content/textures/sky/sky512_up.tex')));
+  assert.ok(fs.existsSync(path.join(packs.byId(z1.id).dir, 'PlatformContent/pc/textures/sky/sky512_up.tex')));
   const texZip = zip('OG_Textures.zip', {
     'OG Textures/PlatformContent/pc/textures/grass/diffuse.dds': Buffer.from('DDS grass').toString('base64'),
     'OG Textures/PlatformContent/pc/textures/brick/diffuse.dds': Buffer.from('DDS brick').toString('base64'),
@@ -132,11 +139,11 @@ with zipfile.ZipFile(sys.argv[1], 'w') as z:
   const dir = path.join(tmp, 'version-x');
   fs.mkdirSync(path.join(dir, 'PlatformContent/pc/textures/grass'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'PlatformContent/pc/textures/grass/diffuse.dds'), 'orig grass');
-  fs.mkdirSync(path.join(dir, 'content/textures/sky'), { recursive: true });
-  for (const f of packs.SKY_FACES) fs.writeFileSync(path.join(dir, `content/textures/sky/sky512_${f}.tex`), 'orig sky');
+  fs.mkdirSync(path.join(dir, 'PlatformContent/pc/textures/sky'), { recursive: true });
+  for (const f of packs.SKY_FACES) fs.writeFileSync(path.join(dir, `PlatformContent/pc/textures/sky/sky512_${f}.tex`), 'orig sky');
   mods.apply(dir, { packs: on }, res);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'PlatformContent/pc/textures/grass/diffuse.dds'), 'utf8'), 'DDS grass');
-  assert.ok(fs.readFileSync(path.join(dir, 'content/textures/sky/sky512_ft.tex')).subarray(1, 4).toString() === 'PNG');
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'PlatformContent/pc/textures/sky/sky512_ft.tex')).subarray(0, 4).toString(), 'DDS ');
   const seen = new Set();
   for (let i = 0; i < 30; i++) {
     const logs = [];
@@ -145,7 +152,7 @@ with zipfile.ZipFile(sys.argv[1], 'w') as z:
   }
   assert.ok(seen.size >= 4, 'shuffle varies: ' + [...seen].join(', '));
   const planned = mods.plan(dir, { packs: { 'sky-night': true }, skyShuffle: true }, res, () => {});
-  const skyFiles = Object.entries(planned).filter(([r]) => r.startsWith('content/textures/sky/'));
+  const skyFiles = Object.entries(planned).filter(([r]) => r.startsWith('PlatformContent/pc/textures/sky/'));
   assert.strictEqual(skyFiles.length, 6, 'exactly one sky laid down while shuffling');
   console.log('✓ applying imported packs + sky shuffle');
 
@@ -154,7 +161,7 @@ with zipfile.ZipFile(sys.argv[1], 'w') as z:
   assert.ok(!packs.byId(z2.id));
   mods.apply(dir, { packs: {} }, res);
   assert.strictEqual(fs.readFileSync(path.join(dir, 'PlatformContent/pc/textures/grass/diffuse.dds'), 'utf8'), 'orig grass');
-  assert.strictEqual(fs.readFileSync(path.join(dir, 'content/textures/sky/sky512_ft.tex'), 'utf8'), 'orig sky');
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'PlatformContent/pc/textures/sky/sky512_ft.tex'), 'utf8'), 'orig sky');
   assert.throws(() => importer.removePack('sky-dusk'), /Only imported/);
   console.log('✓ removing packs restores originals; built-ins can\'t be deleted');
 

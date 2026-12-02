@@ -21,7 +21,7 @@ const PETAL = [249, 196, 214];
 
 const PACKS = [
   {
-    id: 'flower-ui', name: 'Flower UI', category: 'Interface', tag: 'Experimental',
+    id: 'flower-ui', name: 'Flower UI', category: 'Interface', group: 'ui', tag: 'Experimental',
     desc: 'Tints Roblox\'s menu, top-bar and app icons rose, and swaps the loading spinner for a ring of petals.',
     preview: 'spinner',
     tint: {
@@ -30,7 +30,29 @@ const PACKS = [
       skip: ['TouchControls'],
     },
   },
+  {
+    id: 'ui-mint', name: 'Mint UI', category: 'Interface', group: 'ui', tag: 'Experimental',
+    desc: 'The same UI tint as Flower, in cool mint.',
+    preview: 'tint',
+    tint: {
+      color: [178, 238, 212],
+      dirs: ['content/textures/ui/TopBar', 'content/textures/ui/MenuBar', 'content/textures/ui/Settings/MenuBarIcons', 'content/textures/ui/InGameMenu', 'content/textures/ui/ImageSet/InGameMenu', 'content/textures/ui/ImageSet/LuaApp'],
+      skip: ['TouchControls'],
+    },
+  },
+  {
+    id: 'ui-lilac', name: 'Lilac UI', category: 'Interface', group: 'ui', tag: 'Experimental',
+    desc: 'The same UI tint as Flower, in soft lilac.',
+    preview: 'tint',
+    tint: {
+      color: [212, 194, 247],
+      dirs: ['content/textures/ui/TopBar', 'content/textures/ui/MenuBar', 'content/textures/ui/Settings/MenuBarIcons', 'content/textures/ui/InGameMenu', 'content/textures/ui/ImageSet/InGameMenu', 'content/textures/ui/ImageSet/LuaApp'],
+      skip: ['TouchControls'],
+    },
+  },
   { id: 'cursor-flower', name: 'Flower', category: 'Cursors', group: 'cursor', desc: 'A little rose with a pollen centre.', preview: 'cursor' },
+  { id: 'cursor-bloom', name: 'Bloom', category: 'Cursors', group: 'cursor', desc: 'Six open petals around a bright centre.', preview: 'cursor' },
+  { id: 'cursor-square', name: 'Square', category: 'Cursors', group: 'cursor', desc: 'A hollow square, easy to track in fast games.', preview: 'cursor' },
   { id: 'cursor-dot', name: 'Dot', category: 'Cursors', group: 'cursor', desc: 'A clean white dot. Great for shooters.', preview: 'cursor' },
   { id: 'cursor-crosshair', name: 'Crosshair', category: 'Cursors', group: 'cursor', desc: 'Four ticks and a pink centre.', preview: 'cursor' },
   { id: 'cursor-ring', name: 'Ring', category: 'Cursors', group: 'cursor', desc: 'A petal-pink ring around a dot.', preview: 'cursor' },
@@ -41,15 +63,22 @@ const PACKS = [
   },
   { id: 'sounds-pop', name: 'Pop', category: 'Sounds', group: 'sounds', desc: 'A cute pop when you reset instead of the groan.', preview: 'sound', sample: 'content/sounds/uuhhh.mp3' },
   { id: 'sounds-quiet-steps', name: 'Quiet steps', category: 'Sounds', group: 'sounds', desc: 'Silences footsteps. Everything else stays stock.', preview: 'sound', sample: null },
+  { id: 'sounds-8bit', name: '8-bit', category: 'Sounds', group: 'sounds', desc: 'Arcade blips for jump, land, footsteps, swim and death.', preview: 'sound', sample: 'content/sounds/uuhhh.mp3' },
   { id: 'font-inter', name: 'Inter', category: 'Fonts', group: 'font', desc: 'The clean sans-serif Flower itself uses.', preview: 'font', font: { family: 'Inter' } },
   { id: 'font-rounded', name: 'Nunito', category: 'Fonts', group: 'font', desc: 'Soft and rounded, easy to read.', preview: 'font', font: { family: 'Nunito' } },
   { id: 'font-mono', name: 'JetBrains Mono', category: 'Fonts', group: 'font', desc: 'Monospace, like Flower\'s labels.', preview: 'font', font: { family: 'JetBrains Mono' } },
+  { id: 'font-poppins', name: 'Poppins', category: 'Fonts', group: 'font', desc: 'Geometric and friendly, with round bowls.', preview: 'font', font: { family: 'Poppins' } },
+  { id: 'font-space', name: 'Space Grotesk', category: 'Fonts', group: 'font', desc: 'A little technical, a little playful.', preview: 'font', font: { family: 'Space Grotesk' } },
   { id: 'sky-dusk', name: 'Flower Dusk', category: 'Skies', group: 'sky', desc: 'Rose and peach sunset with soft clouds.', preview: 'sky' },
   { id: 'sky-pastel', name: 'Pastel', category: 'Skies', group: 'sky', desc: 'Lilac and blush with big soft clouds.', preview: 'sky' },
   { id: 'sky-clear', name: 'Clear Day', category: 'Skies', group: 'sky', desc: 'Clean blue gradient and a bright sun. No clouds.', preview: 'sky' },
   { id: 'sky-night', name: 'Night Bloom', category: 'Skies', group: 'sky', desc: 'Stars, a pink nebula and the moon.', preview: 'sky' },
   { id: 'sky-aurora', name: 'Aurora', category: 'Skies', group: 'sky', desc: 'Green-to-pink northern lights over a starry night.', preview: 'sky' },
   { id: 'sky-space', name: 'Deep Space', category: 'Skies', group: 'sky', desc: 'Black sky, dense stars and the Milky Way.', preview: 'sky' },
+  { id: 'sky-sunrise', name: 'Sunrise', category: 'Skies', group: 'sky', desc: 'Gold on the horizon under a cool violet sky.', preview: 'sky' },
+  { id: 'sky-storm', name: 'Storm', category: 'Skies', group: 'sky', desc: 'Heavy slate clouds with light breaking through.', preview: 'sky' },
+  { id: 'sky-neon', name: 'Neon', category: 'Skies', group: 'sky', desc: 'Synthwave magenta and violet over a dark horizon.', preview: 'sky' },
+  { id: 'sky-frost', name: 'Frost', category: 'Skies', group: 'sky', desc: 'Pale ice, thin cirrus and a low white sun.', preview: 'sky' },
 ];
 
 const ROOTS = ['content', 'PlatformContent', 'ExtraContent'];
@@ -189,7 +218,7 @@ function tintFiles(versionDir, pack, listOriginals, original, log = () => {}) {
 /** Public list for the renderer. */
 function describe(enabled) {
   return {
-    packs: all().map((p) => ({ id: p.id, name: p.name, category: p.category, group: p.group || null, desc: p.desc, tag: p.tag || (p.imported ? 'Imported' : ''), preview: p.preview, hasSample: !!p.sample, font: p.font || null, imported: !!p.imported, on: !!(enabled && enabled[p.id]) })),
+    packs: all().map((p) => ({ id: p.id, name: p.name, category: p.category, group: p.group || null, desc: p.desc, tag: p.tag || (p.imported ? 'Imported' : ''), preview: p.preview, color: p.tint ? `rgb(${p.tint.color.join(' ')})` : '', hasSample: !!p.sample, font: p.font || null, imported: !!p.imported, on: !!(enabled && enabled[p.id]) })),
     bundles: Object.entries(BUNDLES).map(([key, b]) => ({ key, name: b.name, packs: b.packs, on: b.packs.every((id) => enabled && enabled[id]) })),
   };
 }

@@ -12,6 +12,7 @@ const { PNG } = require('pngjs');
 const { extract } = require('./unzip');
 const packs = require('./packs');
 const skybox = require('./skybox');
+const tex = require('./tex');
 
 const SKY_RE = /(^|\/)sky512_(bk|dn|ft|lf|rt|up)\.(tex|png)$/i;
 const ROOT_RE = new RegExp(`(^|/)(${packs.ROOTS.join('|')})/`, 'i');
@@ -91,8 +92,11 @@ async function importZip(zipPath, { decodeFile = decodePngFile } = {}) {
     for (const [f, rel] of Object.entries(sky)) {
       const dest = path.join(tmp, ...skybox.FACE_FILE(f).split('/'));
       fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(path.join(raw, rel), dest);
-      faces[f] = decodeFile(path.join(raw, rel));
+      const img = decodeFile(path.join(raw, rel));
+      // Roblox loads DDS (DXT1) sky faces; packs that already ship .tex are kept as they are.
+      if (img) fs.writeFileSync(dest, tex.encodeDDS(img));
+      else fs.copyFileSync(path.join(raw, rel), dest);
+      faces[f] = img;
     }
     if (!placed && !skyCount) throw new Error('No Roblox files in this zip. It needs content/, PlatformContent/ or ExtraContent/ folders, or a set of sky512_*.tex sky files.');
 
@@ -132,7 +136,7 @@ function importPanorama(imagePath, { decodeFile = decodePngFile } = {}) {
     for (const [f, face] of Object.entries(faces)) {
       const dest = path.join(tmp, ...skybox.FACE_FILE(f).split('/'));
       fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, encodePng(face));
+      fs.writeFileSync(dest, tex.encodeDDS(face));
     }
     fs.writeFileSync(path.join(tmp, 'preview.png'), encodePng(skybox.previewStrip(faces)));
     return finish(tmp, { name: prettify(imagePath), category: 'Skies', group: 'sky', preview: 'sky', desc: `From your ${img.width}×${img.height} panorama.` });

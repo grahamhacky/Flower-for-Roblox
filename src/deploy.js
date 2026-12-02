@@ -107,13 +107,17 @@ function isInstalled(guid) {
  * Makes sure the newest Roblox is installed. Returns { guid, dir, updated }.
  * onProgress({ pct, text }) is called throughout.
  */
-async function ensure(onProgress = () => {}, log = () => {}) {
+async function ensure(onProgress = () => {}, log = () => {}, { preferInstalled = false } = {}) {
+  const have = store.state.load().version;
+  if (preferInstalled && isInstalled(have)) {
+    log(`Using installed Roblox ${have} (update check skipped).`);
+    return { guid: have, dir: versionDir(have), updated: false };
+  }
   onProgress({ pct: 0.02, text: 'Checking Roblox version' });
   let live;
   try {
     live = await latest();
   } catch (e) {
-    const have = store.state.load().version;
     if (isInstalled(have)) {
       log(`[warn] Could not reach Roblox (${e.message}). Launching the installed ${have}.`);
       return { guid: have, dir: versionDir(have), updated: false };

@@ -65,7 +65,26 @@ def cursor_arrow():
     d.polygon([(c + x * S, c + y * S) for x, y in pts], fill=WHITE)
     return finish(im)
 
-CURSORS = {'flower': cursor_flower, 'dot': cursor_dot, 'crosshair': cursor_cross, 'ring': cursor_ring, 'arrow': cursor_arrow}
+def cursor_bloom():
+    im = canvas(); d = ImageDraw.Draw(im); c = 32 * S; R = 11 * S
+    d.ellipse([c - R, c - R, c + R, c + R], outline=(20, 8, 14, 120), width=int(1.2 * S))
+    for i in range(8):
+        a = i * math.pi / 4
+        px, py = c + math.cos(a) * R, c + math.sin(a) * R
+        for r, col in ((2.2, INK), (1.35, PETAL)):
+            d.ellipse([px - r * S, py - r * S, px + r * S, py + r * S], fill=col)
+    for r, col in ((3.6, INK), (2.2, WHITE)):
+        d.ellipse([c - r * S, c - r * S, c + r * S, c + r * S], fill=col)
+    return finish(im)
+
+def cursor_square():
+    im = canvas(); d = ImageDraw.Draw(im); c = 32 * S; half = 8 * S
+    d.rounded_rectangle([c - half, c - half, c + half, c + half], radius=int(2.4 * S), outline=INK, width=int(3.4 * S))
+    d.rounded_rectangle([c - half, c - half, c + half, c + half], radius=int(2.4 * S), outline=PETAL, width=int(1.6 * S))
+    r = 1.3 * S; d.ellipse([c - r, c - r, c + r, c + r], fill=WHITE)
+    return finish(im)
+
+CURSORS = {'flower': cursor_flower, 'bloom': cursor_bloom, 'dot': cursor_dot, 'crosshair': cursor_cross, 'ring': cursor_ring, 'square': cursor_square, 'arrow': cursor_arrow}
 for name, fn in CURSORS.items():
     im = fn()
     im.save(out('cursor-' + name, 'content', 'textures', 'Cursors', 'KeyboardMouse', 'ArrowCursor.png'))
@@ -123,18 +142,47 @@ save(snd('sounds-quiet-steps', 'action_footsteps_plastic.mp3'), np.zeros(int(SR 
 # Pop: a cute death pop instead of the groan
 save(snd('sounds-pop', 'uuhhh.mp3'), tone(900, 300, 0.16, r=0.05, vol=0.5, harm=0.4), 'mp3')
 
+# 8-bit: square waves, like a handheld console
+def square(f0, f1, dur, r=0.09, vol=0.26):
+    n = int(SR * dur); t = np.arange(n) / SR
+    f = f0 * (f1 / f0) ** (t / dur); ph = 2 * np.pi * np.cumsum(f) / SR
+    return np.sign(np.sin(ph)) * env(n, 0.002, r) * vol
+
+def arp(notes, note=0.055, r=0.16, vol=0.24):
+    return np.concatenate([square(f, f * 0.995, note, r=r, vol=vol) for f in notes])
+
+save(snd('sounds-8bit', 'uuhhh.mp3'), arp([784, 622, 523, 392, 262], 0.06, 0.05), 'mp3')
+save(snd('sounds-8bit', 'action_jump.mp3'), square(440, 880, 0.1, r=0.05, vol=0.24), 'mp3')
+save(snd('sounds-8bit', 'action_jump_land.mp3'), square(300, 140, 0.08, r=0.035, vol=0.26), 'mp3')
+save(snd('sounds-8bit', 'action_footsteps_plastic.mp3'), square(1400, 700, 0.03, r=0.012, vol=0.12), 'mp3')
+save(snd('sounds-8bit', 'action_get_up.mp3'), np.concatenate([square(523, 523, 0.06, r=0.03), square(784, 784, 0.08, r=0.04)]), 'mp3')
+save(snd('sounds-8bit', 'action_swim.mp3'), square(320, 520, 0.28, r=0.14, vol=0.16), 'mp3')
+save(snd('sounds-8bit', 'impact_water.mp3'), noise(0.32, 0.08, 0.12, 0.28), 'mp3')
+save(snd('sounds-8bit', 'action_falling.ogg'), square(700, 90, 1.5, r=6, vol=0.1), 'ogg')
+
 # ---------------- fonts (static instances of OFL variable fonts) ----------------
-if len(sys.argv) > 1:
+def build_fonts(src):
+    """src holds Google Fonts files: the three variable TTFs below plus the extra ones."""
     from fontTools.ttLib import TTFont
     from fontTools.varLib import instancer
-    src = sys.argv[1]
     FONTS = {'font-inter': ('inter_Inter%5Bopsz,wght%5D.ttf', {'opsz': 14}, 'inter_OFL.txt'),
              'font-rounded': ('nunito_Nunito%5Bwght%5D.ttf', {}, 'nunito_OFL.txt'),
-             'font-mono': ('jetbrainsmono_JetBrainsMono%5Bwght%5D.ttf', {}, 'jetbrainsmono_OFL.txt')}
+             'font-mono': ('jetbrainsmono_JetBrainsMono%5Bwght%5D.ttf', {}, 'jetbrainsmono_OFL.txt'),
+             'font-space': ('SpaceGrotesk%5Bwght%5D.ttf', {}, 'spacegrotesk_OFL.txt')}
     for pack, (fname, extra, lic) in FONTS.items():
+        if not os.path.exists(os.path.join(src, fname)):
+            continue
         for label, w in (('Regular', 400), ('Bold', 700)):
             f = TTFont(os.path.join(src, fname))
             inst = instancer.instantiateVariableFont(f, {'wght': w, **extra})
             inst.save(out(pack, 'fonts', label + '.ttf'))
         shutil.copy(os.path.join(src, lic), out(pack, 'fonts', 'OFL.txt'))
+    # Poppins ships as static faces, so they are copied as they are
+    if os.path.exists(os.path.join(src, 'Poppins-Regular.ttf')):
+        for label, fname in (('Regular', 'Poppins-Regular.ttf'), ('Bold', 'Poppins-Bold.ttf')):
+            shutil.copy(os.path.join(src, fname), out('font-poppins', 'fonts', label + '.ttf'))
+        shutil.copy(os.path.join(src, 'poppins_OFL.txt'), out('font-poppins', 'fonts', 'OFL.txt'))
+
+if len(sys.argv) > 1:
+    build_fonts(sys.argv[1])
 print('assets built in', os.path.abspath(ROOT))

@@ -124,6 +124,12 @@ const server = http.createServer((req, res) => {
   for (const p of Object.values(flags.PRESETS)) for (const k of Object.keys(flags.build(p.values))) assert.ok(flags.ALLOWLIST.has(k), `preset uses non-allowlisted ${k}`);
   assert.strictEqual(flags.matchPreset(flags.PRESETS.performance.values), 'performance');
   assert.strictEqual(flags.matchPreset({}), 'stock');
+  assert.strictEqual(flags.build({ grass: '64' }).FIntFRMMaxGrassDistance, '64');
+  assert.deepStrictEqual(flags.build({ priority: 'high', updates: 'installed' }), {}, 'launcher settings are not Fast Flags');
+  assert.deepStrictEqual(flags.launchOptions({ priority: 'high', updates: 'installed' }), { priority: 'High', preferInstalled: true });
+  assert.deepStrictEqual(flags.launchOptions({}), { priority: 'Normal', preferInstalled: false });
+  const skipped = await deploy.ensure(() => {}, () => {}, { preferInstalled: true });
+  assert.strictEqual(skipped.guid, again.guid, 'update check can be skipped when a build is installed');
   console.log('✓ engine settings → ClientAppSettings.json (presets allowlist-only)');
 
   // mods: user file + flower cursor + custom font
@@ -167,7 +173,7 @@ const server = http.createServer((req, res) => {
   for (const p of packs.PACKS) {
     const files = packs.packFiles(res, p);
     assert.ok(Object.keys(files).length || p.font || p.tint, `${p.id} has content`);
-    for (const rel of Object.keys(files)) assert.ok(rel.startsWith('content/'), rel);
+    for (const rel of Object.keys(files)) assert.ok(/^(content|PlatformContent|ExtraContent)\//.test(rel), rel);
     if (p.font) assert.ok(packs.packFont(res, p), `${p.id} fonts`);
   }
   const logs = [];

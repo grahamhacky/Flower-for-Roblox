@@ -53,9 +53,13 @@ const SETTINGS = [
     apply: (v) => (v === 'off' ? { DFFlagDisableDPIScale: 'True' } : {}),
   },
   {
-    id: 'grass', group: 'World', name: 'Grass', desc: 'Removes terrain grass. Big win on low-end PCs in outdoor games.',
-    options: [['auto', 'Shown'], ['off', 'Hidden']],
-    apply: (v) => (v === 'off' ? { FIntFRMMinGrassDistance: '0', FIntFRMMaxGrassDistance: '0' } : {}),
+    id: 'grass', group: 'World', name: 'Grass', desc: 'How far terrain grass is drawn. Shorter or off is a big win on low-end PCs in outdoor games.',
+    options: [['auto', 'Shown'], ['off', 'Off'], ['32', 'Near · 32'], ['64', 'Medium · 64'], ['120', 'Far · 120']],
+    apply: (v) => {
+      if (v === 'off') return { FIntFRMMinGrassDistance: '0', FIntFRMMaxGrassDistance: '0' };
+      if (v === '32' || v === '64' || v === '120') return { FIntFRMMinGrassDistance: '0', FIntFRMMaxGrassDistance: v };
+      return {};
+    },
   },
   {
     id: 'grassMotion', group: 'World', name: 'Grass movement', desc: 'Stops grass swaying in the wind.',
@@ -77,6 +81,16 @@ const SETTINGS = [
     options: [['auto', 'Normal'], ['gray', 'Grey']],
     apply: (v) => (v === 'gray' ? { FFlagDebugSkyGray: 'True' } : {}),
   },
+  {
+    id: 'priority', group: 'Performance', name: 'CPU priority', desc: 'Flower asks Windows to give Roblox more CPU time right after it starts. High can smooth out stutter on a busy PC. Not a Fast Flag.',
+    options: [['auto', 'Normal'], ['above', 'Above normal'], ['high', 'High']],
+    apply: () => ({}),
+  },
+  {
+    id: 'updates', group: 'Performance', name: 'Update check', desc: 'Skipping the version check starts the build you already have straight away. Reinstall on the Home screen still gets the newest Roblox. Not a Fast Flag.',
+    options: [['auto', 'Check each launch'], ['installed', 'Skip check']],
+    apply: () => ({}),
+  },
 ];
 
 const PRESETS = {
@@ -87,6 +101,18 @@ const PRESETS = {
   },
   balanced: { name: 'Balanced', desc: 'Smooth and still good-looking', values: { renderer: 'd3d11', msaa: '2', grass: 'off', grassMotion: 'still' } },
   quality: { name: 'Quality', desc: 'Sharpest picture, strong GPU', values: { msaa: '4', textures: '3', quality: 21, fullscreen: 'exclusive' } },
+  potato: {
+    name: 'Potato', desc: 'Everything off, for old laptops',
+    values: { renderer: 'd3d11', msaa: '1', textures: '0', quality: 1, grass: 'off', grassMotion: 'still', csg: 'low', dpi: 'off', fullscreen: 'exclusive', sky: 'gray', voxelizer: 'frozen', priority: 'high' },
+  },
+  competitive: {
+    name: 'Competitive', desc: 'Max FPS, still easy to read',
+    values: { renderer: 'd3d11', msaa: '1', textures: '1', quality: 6, grass: '32', grassMotion: 'still', dpi: 'off', fullscreen: 'exclusive', priority: 'above' },
+  },
+  lite: {
+    name: 'Lite', desc: 'Gentle on a warm laptop',
+    values: { renderer: 'd3d11', msaa: '1', textures: '1', quality: 4, grass: '32', grassMotion: 'still', dpi: 'off', priority: 'above' },
+  },
 };
 
 function valueOf(values, s) {
@@ -138,4 +164,14 @@ const describe = () => ({
   allowlist: [...ALLOWLIST],
 });
 
-module.exports = { SETTINGS, PRESETS, ALLOWLIST, build, write, parseCustom, matchPreset, describe };
+/** Values only Flower uses (no Fast Flag behind them). */
+const LAUNCH_PRIORITY = { above: 'AboveNormal', high: 'High' };
+function launchOptions(values = {}) {
+  const v = values || {};
+  return {
+    priority: LAUNCH_PRIORITY[v.priority] || 'Normal',
+    preferInstalled: v.updates === 'installed',
+  };
+}
+
+module.exports = { SETTINGS, PRESETS, ALLOWLIST, build, write, parseCustom, matchPreset, describe, launchOptions };

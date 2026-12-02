@@ -10,6 +10,7 @@ const { parsePlace } = require('../src/roblox-api');
 const { argFor, CloseDetector } = require('../src/launch');
 const { parseManifest, dirFor } = require('../src/deploy');
 const { Presence, encode } = require('../src/discord');
+const tex = require('../src/tex');
 
 // log lines in the format the Roblox Player writes
 const JOIN = "2026-11-28T22:10:01.123Z,12.345678,1a2b,6 [FLog::Output] ! Joining game 'a1b2c3d4-0000-1111-2222-333344445555' place 920587237 at 128.116.1.2";
@@ -40,6 +41,24 @@ assert.strictEqual(run([W, BG, W, BG, BG]), 4, 'brief window loss (teleport) doe
 assert.strictEqual(run([BG, BG, BG, W, W]), -1, 'loading without a window yet is still open');
 assert.strictEqual(run([BG, BG, BG, BG], 5000), 3, 'never got a window → closed after the grace period');
 console.log('✓ Roblox close detection (lingering background process)');
+
+// sky faces: DDS with DXT1 blocks, like Roblox's own sky512_*.tex
+const sheet = { width: 16, height: 16, data: Buffer.alloc(16 * 16 * 4) };
+for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+  const i = (y * 16 + x) * 4;
+  sheet.data[i] = x * 15; sheet.data[i + 1] = y * 15; sheet.data[i + 2] = 128; sheet.data[i + 3] = 255;
+}
+const dds = tex.encodeDDS(sheet);
+assert.strictEqual(dds.toString('ascii', 0, 4), 'DDS ');
+assert.strictEqual(dds.toString('ascii', 84, 88), 'DXT1');
+assert.strictEqual(dds.readUInt32LE(16), 16, 'width in header');
+assert.strictEqual(dds.readUInt32LE(28), 5, 'full mip chain for 16px');
+const back = tex.decodeDDS(dds);
+assert.strictEqual(back.width, 16);
+assert.strictEqual(back.height, 16);
+const err = [...sheet.data].reduce((a, v, i) => (i % 4 === 3 ? a : a + Math.abs(v - back.data[i])), 0) / (16 * 16 * 3);
+assert.ok(err < 10, 'BC1 round trip error ' + err.toFixed(2));
+console.log('✓ sky faces encode as DDS (DXT1) with mips');
 
 assert.deepStrictEqual(parseManifest('v0\nRobloxApp.zip\nABCDEF\n10\n20\nRobloxPlayerLauncher.exe\n00\n1\n1\n'), [{ name: 'RobloxApp.zip', md5: 'abcdef', packed: 10, size: 20 }]);
 assert.throws(() => parseManifest('v1\n'));

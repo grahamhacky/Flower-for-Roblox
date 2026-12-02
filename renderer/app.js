@@ -340,6 +340,7 @@ function previewHtml(p) {
   if (p.preview === 'cursor') return `<div class="pv pv-cursor" data-pv="${p.id}"></div>`;
   if (p.preview === 'sky') return `<div class="pv pv-sky" data-pv="${p.id}" data-pan="1"><span class="pv-empty mono">no preview</span></div>`;
   if (p.preview === 'image') return `<div class="pv pv-image" data-pv="${p.id}"></div>`;
+  if (p.preview === 'tint') return `<div class="pv pv-tint" style="--tint: ${esc(p.color || '#f9c4d6')}"><i></i><i></i><i></i></div>`;
   if (p.preview === 'none') return `<div class="pv pv-files mono">PlatformContent/<br>pc/textures/…</div>`;
   if (p.preview === 'spinner') return `<div class="pv pv-spinner"><span data-pv="${p.id}"></span><i class="pv-arrow mono">→</i><i class="pv-swatch w"></i><i class="pv-swatch"></i></div>`;
   if (p.preview === 'font') return `<div class="pv pv-font" data-font="${p.id}">Aa <small>Hello Roblox</small></div>`;
