@@ -1,0 +1,16 @@
+name: Real Roblox check
+on:
+  push:
+    branches: ['test/**']
+permissions:
+  contents: read
+jobs:
+  real:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm install --ignore-scripts
+      - run: node test/real-probe.js
