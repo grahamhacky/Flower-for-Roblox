@@ -32,6 +32,8 @@ jobs:
       - run: npm install
       - name: Check against the real Roblox
         run: npm run test:real
+      - name: Notice when Roblox closes
+        run: node test/closing.test.js
       - name: Click through the whole app
         run: npm run test:ui
       - name: Build installer
