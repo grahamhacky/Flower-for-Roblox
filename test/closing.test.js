@@ -1,5 +1,5 @@
 'use strict';
-/* Windows only: watches a real process called RobloxPlayerBeta.exe (Notepad in disguise) open and close. */
+/* Windows only: watches a real process called RobloxPlayerBeta.exe (a tiny window compiled on the spot) open and close. */
 const assert = require('assert');
 const fs = require('fs'), os = require('os'), path = require('path');
 if (process.platform !== 'win32') { console.log('skipped: Windows only'); process.exit(0); }
@@ -11,7 +11,8 @@ const { execFileSync } = require('child_process');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   const dir = deploy.versionDir('version-aa'); fs.mkdirSync(dir, { recursive: true });
-  fs.copyFileSync('C:\\Windows\\System32\\charmap.exe', path.join(dir, deploy.EXE));
+  const cs = "class P{[System.STAThread]static void Main(){System.Windows.Forms.Application.Run(new System.Windows.Forms.Form());}}";
+  execFileSync('powershell.exe', ['-NoProfile', '-Command', `Add-Type -TypeDefinition '${cs}' -ReferencedAssemblies System.Windows.Forms -OutputType WindowsApplication -OutputAssembly '${path.join(dir, deploy.EXE)}'`]);
   store.state.save({ version: 'version-aa', checkedAt: Date.now() }); store.save({ flags: { updates: 'installed', priority: 'above' } });
   const logs = [], L = new Launcher({ resourcesDir: path.join(__dirname, '..', 'resources'), log: (l) => { logs.push(l); console.log('  ' + l); } });
   assert.deepStrictEqual(await robloxStatus(), { processes: 0, windows: 0 });
