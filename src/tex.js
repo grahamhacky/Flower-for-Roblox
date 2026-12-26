@@ -6,7 +6,7 @@
  * and decodes it back for previews and tests.
  */
 
-const DDSD = { CAPS: 0x1, HEIGHT: 0x2, WIDTH: 0x4, PIXELFORMAT: 0x1000, MIPMAPCOUNT: 0x20000 };
+const DDSD = { CAPS: 0x1, HEIGHT: 0x2, WIDTH: 0x4, PIXELFORMAT: 0x1000, MIPMAPCOUNT: 0x20000, LINEARSIZE: 0x80000 };
 const DDPF_FOURCC = 0x4;
 const DDSCAPS_TEXTURE = 0x1000;
 
@@ -14,7 +14,7 @@ function header(width, height, mips) {
   const b = Buffer.alloc(128);
   b.write('DDS ', 0, 'ascii');
   b.writeUInt32LE(124, 4);
-  b.writeUInt32LE(DDSD.CAPS | DDSD.HEIGHT | DDSD.WIDTH | DDSD.PIXELFORMAT | DDSD.MIPMAPCOUNT, 8);
+  b.writeUInt32LE(DDSD.CAPS | DDSD.HEIGHT | DDSD.WIDTH | DDSD.PIXELFORMAT | DDSD.MIPMAPCOUNT | DDSD.LINEARSIZE, 8);
   b.writeUInt32LE(height, 12);
   b.writeUInt32LE(width, 16);
   b.writeUInt32LE(Math.max(1, Math.ceil(width / 4)) * Math.max(1, Math.ceil(height / 4)) * 8, 20);

@@ -1,7 +1,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, clipboard } = require('electron');
 const store = require('./src/store');
 const paths = require('./src/paths');
 const deploy = require('./src/deploy');
@@ -12,10 +12,11 @@ const importer = require('./src/importer');
 const api = require('./src/roblox-api');
 const { Launcher, robloxStatus } = require('./src/launch');
 const { Presence } = require('./src/discord');
+const protocol = require('./src/protocol');
 let autoUpdater = null;
 try { autoUpdater = require('electron-updater').autoUpdater; } catch { /* dev without the dep */ }
 
-const SCHEMES = ['roblox-player', 'roblox'];
+const { SCHEMES } = protocol;
 const RES = app.isPackaged ? process.resourcesPath : path.join(__dirname, 'resources');
 
 let win = null;      // main launcher window
@@ -29,7 +30,17 @@ function log(line) {
   if (logLines.length > 2000) logLines.shift();
   broadcast('log', l);
   console.log('[flower]', l);
+  try { // also kept on disk, so a problem can still be looked at after Flower was closed
+    const file = path.join(paths.root(), 'flower.log');
+    if (logLines.length === 1) {
+      fs.mkdirSync(paths.root(), { recursive: true });
+      if (fs.existsSync(file) && fs.statSync(file).size > 1e6) fs.rmSync(file);
+    }
+    fs.appendFileSync(file, `${new Date().toISOString()} ${l}\n`);
+  } catch { /* logging must never break anything */ }
 }
+process.on('uncaughtException', (e) => log('[error] ' + ((e && e.stack) || e)));
+process.on('unhandledRejection', (e) => log('[error] ' + ((e && e.stack) || e)));
 
 function broadcast(channel, payload) {
   for (const w of [win, bootWin]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload);
@@ -43,26 +54,32 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', (_e, argv) => {
     const uri = uriFrom(argv);
-    if (uri) { startLaunch(uri, !win); return; }
+    if (uri) { openLink(uri); return; }
     showMain();
   });
 }
 
+const protoArgs = () => (process.defaultApp ? [path.resolve(process.argv[1] || '.')] : []);
 function registerProtocols(on) {
-  for (const s of SCHEMES) {
-    const args = process.defaultApp ? [path.resolve(process.argv[1] || '.')] : [];
-    if (on) app.setAsDefaultProtocolClient(s, process.execPath, args);
-    else app.removeAsDefaultProtocolClient(s, process.execPath, args);
-  }
+  if (process.platform !== 'win32') return;
+  try {
+    if (on) {
+      protocol.remember(process.execPath);
+      for (const s of SCHEMES) app.setAsDefaultProtocolClient(s, process.execPath, protoArgs());
+    } else {
+      for (const s of SCHEMES) app.removeAsDefaultProtocolClient(s, process.execPath, protoArgs());
+      protocol.restore();
+    }
+  } catch (e) { log('[warn] Roblox links: ' + e.message); }
 }
-const protocolStatus = () => ({ registered: SCHEMES.every((s) => app.isDefaultProtocolClient(s, process.execPath, process.defaultApp ? [path.resolve(process.argv[1] || '.')] : [])) });
+const protocolStatus = () => ({ registered: SCHEMES.every((s) => app.isDefaultProtocolClient(s, process.execPath, protoArgs())) });
 
 /* ---------------- windows ---------------- */
 const common = {
   frame: false,
   backgroundColor: '#0b090c',
   show: false,
-  icon: path.join(__dirname, 'build', 'icon.png'),
+  ...(app.isPackaged ? {} : { icon: path.join(__dirname, 'build', 'icon.png') }), // packaged: the exe's own icon
   webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
 };
 
@@ -87,14 +104,15 @@ function showMain() {
   return win;
 }
 
-function showBoot() {
-  if (bootWin && !bootWin.isDestroyed()) { bootWin.show(); return bootWin; }
-  bootWin = new BrowserWindow({ ...common, width: 460, height: 360, resizable: false, maximizable: false, title: 'Flower Roblox', skipTaskbar: false });
-  guard(bootWin);
-  bootWin.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { mode: 'boot' } });
-  bootWin.once('ready-to-show', () => bootWin.show());
-  bootWin.on('closed', () => { bootWin = null; maybeQuit(); });
-  return bootWin;
+function showBoot(target) {
+  pendingTarget = target;
+  if (bootWin && !bootWin.isDestroyed()) bootWin.destroy();
+  const w = bootWin = new BrowserWindow({ ...common, width: 460, height: 360, resizable: false, maximizable: false, title: 'Flower Roblox' });
+  guard(w);
+  w.loadFile(path.join(__dirname, 'renderer', 'index.html'), { query: { mode: 'boot' } });
+  w.once('ready-to-show', () => w.show());
+  w.on('closed', () => { if (bootWin === w) bootWin = null; maybeQuit(); });
+  return w;
 }
 
 /** Quit once nothing is visible and Roblox isn't running (presence needs us alive while it is). */
@@ -111,33 +129,59 @@ const presence = new Presence(log);
 
 launcher.on('progress', (p) => broadcast('launch:progress', p));
 launcher.on('recent', () => broadcast('recent:changed'));
-launcher.on('game', (g) => {
-  broadcast('launch:game', g);
-  const s = store.load();
-  if (!s.discordPresence || !s.discordAppId) return;
-  if (g) presence.playing(g, g.since); else if (launcher.running) presence.idle(launcher.since);
+const takeMissedError = () => { const m = missedError; missedError = ''; return m; };
+let missedError = ''; // a crash nobody saw because no window was open
+launcher.on('crashed', (m) => {
+  if (win && !win.isDestroyed()) { broadcast('launch:error', m); return; }
+  missedError = m;
+  showMain();
 });
-launcher.on('state', async (st) => {
-  broadcast('launch:state', st);
+launcher.on('game', (g) => { broadcast('launch:game', g); syncPresence(); });
+
+/** Makes Discord match what's happening now. Also run on a timer, so it doesn't matter which was opened first. */
+async function syncPresence() {
   const s = store.load();
-  if (st === 'running') {
-    if (s.discordPresence && s.discordAppId) presence.connect(s.discordAppId).then((ok) => { if (ok && !launcher.current) presence.idle(launcher.since); });
-    if (bootWin && !bootWin.isDestroyed()) setTimeout(() => bootWin && !bootWin.isDestroyed() && bootWin.hide(), 2200);
-    if (s.closeOnLaunch && win && !win.isDestroyed()) setTimeout(() => win && !win.isDestroyed() && win.close(), 1500);
-  }
-  if (st === 'closed') {
-    presence.clear();
+  if (!launcher.running || !s.discordPresence || !s.discordAppId) {
+    if (presence.ready) presence.clear();
     presence.close();
-    if (bootWin && !bootWin.isDestroyed()) bootWin.close();
-    maybeQuit();
+    return;
   }
+  if (!(await presence.connect(s.discordAppId)) || !launcher.running) return;
+  const g = launcher.current;
+  const key = g ? `${g.placeId}|${g.name}|${g.icon}` : 'idle';
+  if (presence.shown === key) return;
+  presence.shown = key;
+  if (g) presence.playing(g, g.since); else presence.idle(launcher.since);
+}
+let presenceTimer = null;
+
+launcher.on('state', (st) => {
+  broadcast('launch:state', st);
+  clearInterval(presenceTimer);
+  if (st === 'running') {
+    presenceTimer = setInterval(syncPresence, 15000);
+    const w = bootWin;
+    setTimeout(() => { if (w && !w.isDestroyed()) w.close(); }, 2200);
+    if (store.load().closeOnLaunch && win) setTimeout(() => { if (win && !win.isDestroyed()) win.close(); }, 1500);
+  }
+  syncPresence();
+  if (st === 'closed') maybeQuit();
 });
 
-async function startLaunch(target, viaBoot) {
-  if (viaBoot) { pendingTarget = target; showBoot(); return; }
-  broadcast('launch:external', target ? { link: true } : {});
+async function launchNow(target) {
   try { await launcher.launch(target); }
   catch (e) { log('[error] ' + e.message); broadcast('launch:error', e.message); }
+}
+
+/** A roblox:// link from the browser. Works whether Flower is closed, open, or running quietly behind a game. */
+function openLink(uri) {
+  if (launcher.busy) { // a double click on the website's Play button
+    log('Already starting Roblox, ignored a second link.');
+    const w = [win, bootWin].find((x) => x && !x.isDestroyed());
+    if (w) w.show();
+    return;
+  }
+  if (win && !win.isDestroyed()) { broadcast('launch:external', { link: true }); launchNow(uri); } else showBoot(uri);
 }
 
 /* ---------------- IPC ---------------- */
@@ -154,14 +198,17 @@ ipcMain.on('window', (e, action) => {
   if (action === 'close') w.close();
 });
 
-handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, log: logLines.slice(-400), running: launcher.running, busy: launcher.busy, current: launcher.current }));
+handle('app:info', () => ({ error: takeMissedError(), version: app.getVersion(), platform: process.platform, log: logLines.slice(-400), running: launcher.running, busy: launcher.busy, current: launcher.current }));
+handle('app:copy', (text) => { clipboard.writeText(String(text)); return true; });
 handle('settings:get', () => store.load());
 handle('settings:set', (patch) => {
   const allowed = ['bloomTheme', 'discordPresence', 'discordAppId', 'closeOnLaunch', 'preset', 'flags', 'customFlags', 'registerProtocol', 'skyShuffle'];
   const clean = Object.fromEntries(Object.entries(patch || {}).filter(([k]) => allowed.includes(k)));
   if ('discordAppId' in clean) clean.discordAppId = String(clean.discordAppId).replace(/\D/g, '').slice(0, 24);
   if ('registerProtocol' in clean) registerProtocols(!!clean.registerProtocol);
-  return store.save(clean);
+  const next = store.save(clean);
+  if ('discordAppId' in clean || 'discordPresence' in clean) { presence.shown = ''; syncPresence(); }
+  return next;
 });
 
 handle('flags:describe', () => flags.describe());
@@ -199,10 +246,10 @@ handle('recent:remove', (placeId) => store.save({ recent: store.load().recent.fi
 
 handle('launch', (target) => launcher.launch(target || null));
 handle('launch:recheck', () => launcher.recheck());
-handle('boot:ready', async () => {
+handle('boot:ready', () => {
   const target = pendingTarget;
   pendingTarget = null;
-  launcher.launch(target).catch((e) => { log('[error] ' + e.message); broadcast('launch:error', e.message); });
+  launchNow(target);
   return { link: !!target };
 });
 handle('boot:openMain', () => { showMain(); return true; });
@@ -254,7 +301,11 @@ handle('packs:import', async (kind) => {
   }
   const r = await dialog.showOpenDialog(owner, { title: 'Import a sky or texture pack', filters: [{ name: 'Zip', extensions: ['zip'] }], properties: ['openFile'] });
   if (r.canceled) return null;
-  const pack = await importer.importZip(r.filePaths[0], { decodeFile: decodeImage });
+  const st = store.state.load();
+  const dir = deploy.isInstalled(st.version) ? deploy.versionDir(st.version) : null;
+  const added = new Set(st.added || []);
+  const inRoblox = dir && ((rel) => !added.has(rel) && fs.existsSync(path.join(dir, ...rel.split('/'))));
+  const pack = await importer.importZip(r.filePaths[0], { decodeFile: decodeImage, inRoblox });
   log(`Imported "${pack.name}" (${pack.category}).`);
   return pack;
 });
@@ -316,15 +367,19 @@ function initUpdater() {
   autoUpdater.checkForUpdates().catch(() => {});
 }
 handle('updater:download', () => autoUpdater && autoUpdater.downloadUpdate());
-handle('updater:install', () => autoUpdater && autoUpdater.quitAndInstall());
+handle('updater:install', () => {
+  if (launcher.busy) throw new Error('Wait until Roblox has started.');
+  return autoUpdater && autoUpdater.quitAndInstall();
+});
 
 /* ---------------- boot ---------------- */
 app.whenReady().then(() => {
   const s = store.load();
-  if (s.registerProtocol && process.platform === 'win32') registerProtocols(true);
+  log(`Flower Roblox ${app.getVersion()}`);
+  importer.migrate(log);
   const uri = uriFrom(process.argv);
-  if (uri) startLaunch(uri, true);
-  else showMain();
+  if (uri) openLink(uri); else showMain();
+  if (s.registerProtocol) registerProtocols(true);
 });
 
 app.on('window-all-closed', () => maybeQuit());

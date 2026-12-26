@@ -1,6 +1,7 @@
 'use strict';
 /* Public, sign-in-free Roblox web APIs: user lookup, game details and thumbnails. */
 const net = require('./net');
+const { parseTarget } = require('./target');
 
 const cache = new Map();
 const cached = async (key, ttl, fn) => {
@@ -50,12 +51,7 @@ async function game(placeId) {
   });
 }
 
-/** Accepts a game URL, a share link's placeId, or a bare number. */
-function parsePlace(input) {
-  const s = String(input || '').trim();
-  if (/^\d{3,20}$/.test(s)) return s;
-  const m = /roblox\.com\/(?:[a-z]{2}\/)?games\/(\d+)/i.exec(s) || /[?&]placeId=(\d+)/i.exec(s);
-  return m ? m[1] : null;
-}
+/** The place ID in a pasted link, or null (share links don't carry one). */
+const parsePlace = (input) => parseTarget(input).placeId || null;
 
 module.exports = { user, headshot, game, parsePlace };

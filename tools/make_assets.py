@@ -127,8 +127,12 @@ def save(path, sig, fmt):
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, *codec, path], check=True); os.remove(tmp)
 
 snd = lambda pack, name: out(pack, 'content', 'sounds', name)
+def death(pack, sig):
+    # The game's script asks for uuhhh.mp3, but the files a real install has are oof.ogg and ouch.ogg.
+    save(snd(pack, 'uuhhh.mp3'), sig, 'mp3')
+    for name in ('oof.ogg', 'ouch.ogg'): save(snd(pack, name), sig, 'ogg')
 # Soft: gentle, rounded versions of the character sounds
-save(snd('sounds-soft', 'uuhhh.mp3'), tone(520, 180, 0.42, r=0.18, vol=0.55) + 0.6 * np.pad(tone(780, 300, 0.3, r=0.12, vol=0.3), (int(SR * 0.05), int(SR * 0.07))), 'mp3')
+death('sounds-soft', tone(520, 180, 0.42, r=0.18, vol=0.55) + 0.6 * np.pad(tone(780, 300, 0.3, r=0.12, vol=0.3), (int(SR * 0.05), int(SR * 0.07))))
 save(snd('sounds-soft', 'action_jump.mp3'), tone(420, 760, 0.13, r=0.05, vol=0.32), 'mp3')
 save(snd('sounds-soft', 'action_jump_land.mp3'), tone(160, 90, 0.12, r=0.04, vol=0.4, harm=0.1), 'mp3')
 save(snd('sounds-soft', 'action_footsteps_plastic.mp3'), noise(0.07, 0.06, 0.018, 0.22), 'mp3')
@@ -140,7 +144,7 @@ save(snd('sounds-soft', 'action_falling.ogg'), fall, 'ogg')
 # Quiet steps: silent footsteps only
 save(snd('sounds-quiet-steps', 'action_footsteps_plastic.mp3'), np.zeros(int(SR * 0.05)), 'mp3')
 # Pop: a cute death pop instead of the groan
-save(snd('sounds-pop', 'uuhhh.mp3'), tone(900, 300, 0.16, r=0.05, vol=0.5, harm=0.4), 'mp3')
+death('sounds-pop', tone(900, 300, 0.16, r=0.05, vol=0.5, harm=0.4))
 
 # 8-bit: square waves, like a handheld console
 def square(f0, f1, dur, r=0.09, vol=0.26):
@@ -151,7 +155,7 @@ def square(f0, f1, dur, r=0.09, vol=0.26):
 def arp(notes, note=0.055, r=0.16, vol=0.24):
     return np.concatenate([square(f, f * 0.995, note, r=r, vol=vol) for f in notes])
 
-save(snd('sounds-8bit', 'uuhhh.mp3'), arp([784, 622, 523, 392, 262], 0.06, 0.05), 'mp3')
+death('sounds-8bit', arp([784, 622, 523, 392, 262], 0.06, 0.05))
 save(snd('sounds-8bit', 'action_jump.mp3'), square(440, 880, 0.1, r=0.05, vol=0.24), 'mp3')
 save(snd('sounds-8bit', 'action_jump_land.mp3'), square(300, 140, 0.08, r=0.035, vol=0.26), 'mp3')
 save(snd('sounds-8bit', 'action_footsteps_plastic.mp3'), square(1400, 700, 0.03, r=0.012, vol=0.12), 'mp3')

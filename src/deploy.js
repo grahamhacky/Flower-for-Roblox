@@ -14,6 +14,7 @@ const { extract } = require('./unzip');
 const net = require('./net');
 const paths = require('./paths');
 const store = require('./store');
+const fsx = require('./fsx');
 
 const CLIENT_SETTINGS = process.env.FLOWER_ROBLOX_CLIENTSETTINGS || 'https://clientsettingscdn.roblox.com';
 const MIRRORS = process.env.FLOWER_ROBLOX_CDN
@@ -21,6 +22,7 @@ const MIRRORS = process.env.FLOWER_ROBLOX_CDN
   : ['https://setup.rbxcdn.com', 'https://setup-aws.rbxcdn.com', 'https://setup-ak.rbxcdn.com', 'https://roblox-setup.cachefly.net', 'https://s3.amazonaws.com/setup.roblox.com'];
 
 const EXE = 'RobloxPlayerBeta.exe';
+const DAY = 24 * 3600e3;
 
 /** Where each package unpacks to, relative to the version folder (matches the official layout). */
 const PACKAGE_DIRS = {
@@ -107,21 +109,22 @@ function isInstalled(guid) {
  * Makes sure the newest Roblox is installed. Returns { guid, dir, updated }.
  * onProgress({ pct, text }) is called throughout.
  */
-async function ensure(onProgress = () => {}, log = () => {}, { preferInstalled = false } = {}) {
-  const have = store.state.load().version;
-  if (preferInstalled && isInstalled(have)) {
-    log(`Using installed Roblox ${have} (update check skipped).`);
-    return { guid: have, dir: versionDir(have), updated: false };
+async function ensure(onProgress = () => {}, log = () => {}, { preferInstalled = false, inUse = false } = {}) {
+  const st = store.state.load();
+  const have = st.version;
+  const keep = (why) => { log(why); return { guid: have, dir: versionDir(have), updated: false }; };
+  if (isInstalled(have)) {
+    // Updating replaces the folder Roblox is running from, so never do it under an open game.
+    if (inUse) return keep(`Roblox is open, using ${have}. Updates wait until it's closed.`);
+    if (preferInstalled && Date.now() - (st.checkedAt || 0) < DAY) return keep(`Using installed Roblox ${have} (update check skipped).`);
   }
   onProgress({ pct: 0.02, text: 'Checking Roblox version' });
   let live;
   try {
     live = await latest();
+    store.state.save({ checkedAt: Date.now() });
   } catch (e) {
-    if (isInstalled(have)) {
-      log(`[warn] Could not reach Roblox (${e.message}). Launching the installed ${have}.`);
-      return { guid: have, dir: versionDir(have), updated: false };
-    }
+    if (isInstalled(have)) return keep(`[warn] Could not reach Roblox (${e.message}). Launching the installed ${have}.`);
     throw new Error(`Could not reach Roblox to install it: ${e.message}`);
   }
   if (isInstalled(live.guid)) return { guid: live.guid, dir: versionDir(live.guid), updated: false };
@@ -144,7 +147,7 @@ async function ensure(onProgress = () => {}, log = () => {}, { preferInstalled =
   const worker = async () => {
     while (queue.length) {
       const p = queue.shift();
-      files[p.name] = await net.download(`${base}/${live.guid}-${p.name}`, path.join(dl, p.md5), {
+      files[p.name] = await net.download([base, ...MIRRORS.filter((m) => m !== base)].map((m) => `${m}/${live.guid}-${p.name}`), path.join(dl, p.md5), {
         md5: p.md5,
         onBytes: (n) => { got += n; report(`Downloading Roblox · ${fmtMb(got)} of ${fmtMb(total)}`); },
       });
@@ -155,7 +158,7 @@ async function ensure(onProgress = () => {}, log = () => {}, { preferInstalled =
   // extract into a staging folder, then swap it in so a failed install never leaves a broken build
   const dir = versionDir(live.guid);
   const staging = dir + '.staging';
-  fs.rmSync(staging, { recursive: true, force: true });
+  fsx.rmrf(staging);
   fs.mkdirSync(staging, { recursive: true });
   for (let i = 0; i < pkgs.length; i++) {
     const p = pkgs[i];
@@ -169,14 +172,14 @@ async function ensure(onProgress = () => {}, log = () => {}, { preferInstalled =
   fs.writeFileSync(path.join(staging, 'AppSettings.xml'), APP_SETTINGS);
   if (!fs.existsSync(path.join(staging, EXE))) throw new Error(`${EXE} missing after unpacking — Roblox may have changed its packages.`);
 
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.renameSync(staging, dir);
-  store.state.save({ version: live.guid, robloxVersion: live.version, installedAt: Date.now(), overlaid: [] });
+  fsx.rmrf(dir);
+  fsx.rename(staging, dir, 12); // antivirus often holds a freshly unpacked folder for a second
+  store.state.save({ version: live.guid, robloxVersion: live.version, installedAt: Date.now(), overlaid: [], added: [] });
 
   // tidy up: old versions and the download cache
   for (const name of safeList(paths.versions())) {
     if (name === live.guid) continue;
-    try { fs.rmSync(path.join(paths.versions(), name), { recursive: true, force: true }); }
+    try { fsx.rmrf(path.join(paths.versions(), name)); }
     catch { log(`[warn] ${name} is still in use; it'll be removed next update.`); }
   }
   try { fs.rmSync(dl, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -187,8 +190,8 @@ async function ensure(onProgress = () => {}, log = () => {}, { preferInstalled =
 
 /** Forces a clean reinstall on the next launch. */
 function reset() {
-  store.state.save({ version: '', overlaid: [] });
-  fs.rmSync(paths.versions(), { recursive: true, force: true });
+  store.state.save({ version: '', overlaid: [], added: [] });
+  fsx.rmrf(paths.versions());
 }
 
 const safeList = (d) => { try { return fs.readdirSync(d); } catch { return []; } };

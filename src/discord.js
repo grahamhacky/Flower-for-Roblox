@@ -52,13 +52,15 @@ class Presence {
               if (this.pending) this.send(this.pending);
               resolve(true);
             } else if (msg.evt === 'ERROR') {
-              this.log('[warn] Discord: ' + ((msg.data && msg.data.message) || 'error'));
+              const m = (msg.data && msg.data.message) || 'error';
+              if (m !== this.lastError) this.log('[warn] Discord: ' + m);
+              this.lastError = m;
             }
           }
         });
       };
       tryPipe(0);
-      setTimeout(() => resolve(this.ready), 4000);
+      setTimeout(() => resolve(this.ready), 4000).unref();
     });
   }
 
@@ -85,7 +87,7 @@ class Presence {
 
   clear() { this.send(null); }
 
-  drop() { this.sock = null; this.ready = false; }
+  drop() { this.sock = null; this.ready = false; this.shown = ''; }
 
   close() {
     if (this.sock) { try { this.sock.write(encode(OP.CLOSE, {})); this.sock.end(); } catch { /* ignore */ } }

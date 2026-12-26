@@ -2,7 +2,7 @@
 /*
  * Mods are files laid over the Roblox install right before launch:
  *   • anything in the Modifications folder, mirroring Roblox's own layout
- *     (e.g. Modifications/content/sounds/uuhhh.mp3 replaces the death sound)
+ *     (e.g. Modifications/content/sounds/oof.ogg replaces the death sound)
  *   • the custom cursor and custom font chosen on the Mods page
  * Originals are backed up the first time they're replaced and put back when a mod is removed,
  * so turning a mod off never needs a reinstall.
@@ -12,10 +12,14 @@ const path = require('path');
 const paths = require('./paths');
 const store = require('./store');
 const packs = require('./packs');
+const fsx = require('./fsx');
 
 const BACKUP = '.flower-original';
 const CURSORS = ['content/textures/Cursors/KeyboardMouse/ArrowCursor.png', 'content/textures/Cursors/KeyboardMouse/ArrowFarCursor.png'];
 const FAMILIES = 'content/fonts/families';
+// Fallback for Chinese, Japanese and Korean text. Our fonts don't have those letters, so leave it alone.
+const KEEP_FAMILIES = /CJK|Emoji|Icon/i;
+const PROGRAMS = /\.(exe|dll|sys)$/i;
 
 const README = `Flower Roblox — Modifications
 ==============================
@@ -23,10 +27,10 @@ const README = `Flower Roblox — Modifications
 Files here are copied over Roblox every time you press Play. Use the same folder
 layout as the Roblox install, for example:
 
-  content/sounds/uuhhh.mp3                        death sound
+  content/sounds/oof.ogg, ouch.ogg                death sound (replace both)
   content/textures/Cursors/KeyboardMouse/ArrowCursor.png
   content/fonts/...                               fonts
-  PlatformContent/pc/textures/...                 world textures
+  PlatformContent/pc/textures/sky/...             sky, studs, water
 
 Remove a file and the original comes back on the next launch.
 `;
@@ -45,7 +49,7 @@ function walk(dir, base = dir, out = []) {
   for (const e of entries) {
     const full = path.join(dir, e.name);
     if (e.isDirectory()) walk(full, base, out);
-    else if (e.isFile()) out.push(path.relative(base, full).split(path.sep).join('/'));
+    else if (e.isFile() && !e.name.endsWith('.tmp')) out.push(path.relative(base, full).split(path.sep).join('/'));
   }
   return out;
 }
@@ -95,7 +99,7 @@ function fontOverlay(versionDir, spec) {
 
   const famDir = path.join(versionDir, FAMILIES);
   const famBackup = path.join(versionDir, BACKUP, FAMILIES);
-  const names = new Set([...safeList(famDir), ...safeList(famBackup)].filter((n) => n.endsWith('.json')));
+  const names = new Set([...safeList(famDir), ...safeList(famBackup)].filter((n) => n.endsWith('.json') && !KEEP_FAMILIES.test(n)));
   for (const name of names) {
     const rel = `${FAMILIES}/${name}`;
     const src = original(versionDir, rel);
@@ -133,6 +137,8 @@ function plan(versionDir, settings, resourcesDir, log = () => {}) {
     if (pack.font) font = packs.packFont(resourcesDir, pack) || font;
   }
   for (const rel of userMods()) overlay[rel] = path.join(paths.mods(), ...rel.split('/'));
+  // Swapping programs or DLLs is what the anti-cheat looks for. Mods are pictures, sounds and fonts only.
+  for (const rel of Object.keys(overlay)) if (PROGRAMS.test(rel)) { delete overlay[rel]; log(`[warn] Skipped ${rel}: Flower never replaces programs.`); }
   if (settings.cursor && fs.existsSync(settings.cursor)) {
     for (const rel of CURSORS) overlay[rel] = settings.cursor;
   }
@@ -141,36 +147,61 @@ function plan(versionDir, settings, resourcesDir, log = () => {}) {
   return overlay;
 }
 
-/** Applies the overlay to the install, restoring originals for mods that were removed. */
+/**
+ * Applies the overlay to the install and restores originals for mods that were removed.
+ *
+ * What's on disk is the source of truth, so a crash halfway never loses an original:
+ *   • a file under .flower-original means "replaced; this is Roblox's copy"
+ *   • state.added lists files a mod brought that Roblox doesn't have
+ * One locked file (Roblox still closing, antivirus) is reported and skipped instead of stopping the launch.
+ */
 function apply(versionDir, settings, resourcesDir, log = () => {}) {
   const overlay = plan(versionDir, settings, resourcesDir, log);
-  const st = store.state.load();
-  const before = new Set(st.overlaid || []);
   const backupRoot = path.join(versionDir, BACKUP);
+  const at = (root, rel) => path.join(root, ...rel.split('/'));
+  const st = store.state.load();
+  const has = (rel) => fs.existsSync(at(backupRoot, rel));
+  const added = new Set(st.added || []);
+  for (const rel of st.overlaid || []) if (!has(rel)) added.add(rel); // from versions that only kept one list
+  const failed = [];
+  const attempt = (rel, fn) => { try { fsx.retry(fn, 3); return true; } catch (e) { failed.push(`${rel} (${e.code || e.message})`); return false; } };
 
-  for (const rel of before) {
+  // 1) put Roblox's own files back where a mod is gone
+  for (const rel of walk(backupRoot)) {
     if (rel in overlay) continue;
-    const target = path.join(versionDir, rel);
-    const backup = path.join(backupRoot, rel);
-    if (fs.existsSync(backup)) { fs.copyFileSync(backup, target); fs.rmSync(backup); }
-    else fs.rmSync(target, { force: true }); // the mod added a file that wasn't in Roblox
+    attempt(rel, () => { fs.copyFileSync(at(backupRoot, rel), at(versionDir, rel)); fs.rmSync(at(backupRoot, rel)); });
+  }
+  for (const rel of [...added]) {
+    if (rel in overlay) continue;
+    if (attempt(rel, () => fs.rmSync(at(versionDir, rel), { force: true }))) added.delete(rel);
   }
 
+  // 2) note which files are new before writing any of them
+  for (const rel of Object.keys(overlay)) if (!has(rel) && !fs.existsSync(at(versionDir, rel))) added.add(rel);
+  store.state.save({ added: [...added] });
+
+  // 3) back up, then lay the mods down
+  const done = [];
   for (const [rel, src] of Object.entries(overlay)) {
-    const target = path.join(versionDir, rel);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    if (!before.has(rel) && fs.existsSync(target)) {
-      const backup = path.join(backupRoot, rel);
-      fs.mkdirSync(path.dirname(backup), { recursive: true });
-      fs.copyFileSync(target, backup);
-    }
-    fs.copyFileSync(src, target);
+    const target = at(versionDir, rel);
+    const ok = attempt(rel, () => {
+      if (!has(rel) && !added.has(rel)) {
+        const backup = at(backupRoot, rel);
+        fs.mkdirSync(path.dirname(backup), { recursive: true });
+        fs.copyFileSync(target, backup + '.tmp');
+        fs.renameSync(backup + '.tmp', backup);
+      }
+      if (fsx.same(src, target)) return;
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(src, target);
+    });
+    if (ok) done.push(rel);
   }
 
-  const list = Object.keys(overlay);
-  store.state.save({ overlaid: list });
-  if (list.length) log(`Applied ${list.length} mod file${list.length === 1 ? '' : 's'}.`);
-  return list;
+  store.state.save({ overlaid: done });
+  if (done.length) log(`Applied ${done.length} mod file${done.length === 1 ? '' : 's'}.`);
+  if (failed.length) log(`[warn] ${failed.length} mod file${failed.length === 1 ? ' was' : 's were'} locked and skipped: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}. Close Roblox fully and press Play again.`);
+  return done;
 }
 
 const safeList = (d) => { try { return fs.readdirSync(d); } catch { return []; } };

@@ -18,10 +18,12 @@ function placeFlower(page, dur) {
 
 /* ---------------- toasts ---------------- */
 function toast(msg, kind = 'info', ms = 5200) {
+  const box = $('#toasts');
+  while (box.children.length > 2) box.firstChild.remove(); // never cover the page
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
   el.textContent = msg;
-  $('#toasts').appendChild(el);
+  box.appendChild(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, ms);
 }
 
@@ -60,12 +62,7 @@ async function renderAccount() {
 /* ---------------- game target ---------------- */
 let lookupTimer = 0;
 let lookupSeq = 0;
-function parsePlace(s) {
-  s = String(s || '').trim();
-  if (/^\d{3,20}$/.test(s)) return s;
-  const m = /roblox\.com\/(?:[a-z]{2}\/)?games\/(\d+)/i.exec(s) || /[?&]placeId=(\d+)/i.exec(s);
-  return m ? m[1] : null;
-}
+const { parseTarget } = window.FlowerTarget;
 
 function setTarget(game) {
   state.target = game;
@@ -73,7 +70,7 @@ function setTarget(game) {
   if (!game) { pv.hidden = true; pv.innerHTML = ''; renderPlay(); return; }
   pv.hidden = false;
   pv.innerHTML = `${game.icon ? `<img alt="" src="${esc(game.icon)}" />` : '<span class="gp-ph">✿</span>'}
-    <div class="gp-text"><b>${esc(game.name)}</b><span>${game.loading ? 'Looking up game…' : game.creator ? 'by ' + esc(game.creator) : 'Place ' + esc(game.placeId)}</span></div>
+    <div class="gp-text"><b>${esc(game.name)}</b><span>${game.loading ? 'Looking up game…' : game.note ? esc(game.note) : game.creator ? 'by ' + esc(game.creator) : 'Place ' + esc(game.placeId)}</span></div>
     ${game.playing ? `<span class="gp-live">${Number(game.playing).toLocaleString()} playing</span>` : ''}`;
   renderPlay();
 }
@@ -83,19 +80,17 @@ function onGameInput() {
   $('#game-clear').hidden = !v;
   $('#game-field').classList.remove('bad');
   clearTimeout(lookupTimer);
-  const id = parsePlace(v);
-  if (!v.trim()) { setTarget(null); return; }
-  if (!id) { setTarget(null); renderPlay(); return; }
-  if (state.target && String(state.target.placeId) === id) return;
   const seq = ++lookupSeq;
-  setTarget({ placeId: Number(id), name: `Place ${id}`, creator: '', icon: '', loading: true });
+  const t = parseTarget(v);
+  if (t.kind === 'app' || t.kind === 'bad') { setTarget(null); return; }
+  if (!t.placeId) { setTarget({ name: t.kind === 'share' ? 'Shared link' : 'Roblox link', note: 'Opens in Roblox' }); return; }
+  const note = t.kind === 'private' ? 'Private server' : '';
+  const id = t.placeId;
+  setTarget({ placeId: id, name: `Place ${id}`, note, loading: true });
   lookupTimer = setTimeout(async () => {
-    try {
-      const g = await api.roblox.game(id);
-      if (seq === lookupSeq) setTarget(g);
-    } catch (e) {
-      if (seq === lookupSeq) setTarget({ placeId: Number(id), name: `Place ${id}`, creator: '', icon: '' }); // still playable, just no details
-    }
+    let g = { placeId: id, name: `Place ${id}` }; // still playable without the details
+    try { g = await api.roblox.game(id); } catch { /* offline or private */ }
+    if (seq === lookupSeq) setTarget({ ...g, note });
   }, 350);
 }
 $('#game-input').addEventListener('input', onGameInput);
@@ -135,17 +130,17 @@ function setBusy(b) {
 $('#play').addEventListener('click', async () => {
   if (state.busy) return;
   const typed = $('#game-input').value.trim();
-  if (typed && !parsePlace(typed)) { $('#game-field').classList.add('bad'); toast('Paste a Roblox game link (roblox.com/games/…) or a place ID.', 'error'); return; }
+  if (parseTarget(typed).kind === 'bad') { $('#game-field').classList.add('bad'); toast('Paste a Roblox game link, a private server link or a place ID.', 'error'); return; }
   if (state.running && !state.target) {
     const st = await api.launch.recheck().catch(() => null);
     if (st && st.windows > 0) toast('Roblox is already open. Paste a game link to jump into a game.');
     return;
   }
-  const target = state.target ? String(state.target.placeId) : null;
+  const target = typed || null;
   setBusy(true);
   setStatus('Starting', 0.01);
   bloom.scatter();
-  appendLog('— Launch ' + new Date().toLocaleTimeString() + (target ? ` · place ${target}` : ' · Roblox app') + ' —');
+  appendLog('— Launch ' + new Date().toLocaleTimeString() + (target ? ` · ${state.target ? state.target.name : 'link'}` : ' · Roblox app') + ' —');
   try {
     await api.launch.start(target);
   } catch (e) {
@@ -323,7 +318,7 @@ async function renderPreview() {
 
 /* ---------------- mods page: gallery ---------------- */
 const CATEGORY_NOTES = {
-  Interface: 'roblox, but flower', Skies: 'pick one · shows in games that use Roblox\'s default sky', Textures: 'world materials',
+  Interface: 'roblox, but flower', Skies: 'pick one · shows in games that use Roblox\'s default sky', Textures: 'studs, plastic, water',
   Cursors: 'pick one', Sounds: 'pick one', Fonts: 'pick one', Imported: 'your packs',
 };
 const CATEGORY_ORDER = ['Interface', 'Skies', 'Textures', 'Cursors', 'Sounds', 'Fonts', 'Imported'];
@@ -341,7 +336,7 @@ function previewHtml(p) {
   if (p.preview === 'sky') return `<div class="pv pv-sky" data-pv="${p.id}" data-pan="1"><span class="pv-empty mono">no preview</span></div>`;
   if (p.preview === 'image') return `<div class="pv pv-image" data-pv="${p.id}"></div>`;
   if (p.preview === 'tint') return `<div class="pv pv-tint" style="--tint: ${esc(p.color || '#f9c4d6')}"><i></i><i></i><i></i></div>`;
-  if (p.preview === 'none') return `<div class="pv pv-files mono">PlatformContent/<br>pc/textures/…</div>`;
+  if (p.preview === 'none') return `<div class="pv pv-files mono">PlatformContent/<br>pc/textures/</div>`;
   if (p.preview === 'spinner') return `<div class="pv pv-spinner"><span data-pv="${p.id}"></span><i class="pv-arrow mono">→</i><i class="pv-swatch w"></i><i class="pv-swatch"></i></div>`;
   if (p.preview === 'font') return `<div class="pv pv-font" data-font="${p.id}">Aa <small>Hello Roblox</small></div>`;
   if (p.preview === 'sound') return `<div class="pv pv-sound mono">${p.hasSample ? `<button type="button" class="pv-play" data-play="${p.id}" aria-label="Play sample">▶</button>` : ''}<span>▁▂▅▇▅▃▂▁▂▃▁</span></div>`;
@@ -388,8 +383,8 @@ async function renderGallery() {
       <label class="shuffle mono"><span>Shuffle each launch</span><span class="switch small"><input type="checkbox" id="sky-shuffle" ${shuffle ? 'checked' : ''} /><span></span></span></label>` : ''}</h3>
     <div class="packs ${c.name === 'Skies' ? 'skies' : ''} ${shuffle && c.name === 'Skies' ? 'shuffling' : ''}">${c.list.length ? '' : c.name === 'Textures' ? `
       <div class="pack empty">
-        <div class="pv pv-files mono">PlatformContent/<br>pc/textures/…</div>
-        <div class="pack-text"><b>Add a texture pack</b><span>Import a .zip with Roblox's folder layout — old-school textures, HD packs, dark packs.</span></div>
+        <div class="pv pv-files mono">PlatformContent/<br>pc/textures/</div>
+        <div class="pack-text"><b>Add a texture pack</b><span>Import a .zip in Roblox's folder layout. Roblox now streams grass, brick and most other materials from its servers, so packs can only change studs, plastic, water and skies.</span></div>
         <button type="button" class="ghost" data-import="zip">Import .zip</button>
       </div>` : ''}${c.list.map((p) => `
       <div class="pack ${p.on ? 'on' : ''}" data-pack="${p.id}" role="switch" aria-checked="${p.on}" tabindex="0">
@@ -430,7 +425,8 @@ async function importPack(kind) {
     if (!pack) return;
     await api.packs.set(pack.id, true);
     await renderGallery();
-    toast(`${pack.name} added to ${pack.category} and turned on. It applies next time Roblox starts.`);
+    if (pack.warning) toast(`${pack.name} was added, but ${pack.warning[0].toLowerCase()}${pack.warning.slice(1)}`, 'error', 12000);
+    else toast(`${pack.name} added to ${pack.category} and turned on. It applies next time Roblox starts.`);
   } catch (e) { setStatus('Ready'); toast(e.message, 'error', 9000); }
 }
 $('#import-zip').addEventListener('click', () => importPack('zip'));
@@ -522,7 +518,7 @@ $('#mods-open').addEventListener('click', () => api.mods.openFolder().catch((e) 
 $('#discordPresence').addEventListener('change', (e) => save({ discordPresence: e.target.checked }));
 $('#discordAppId').addEventListener('change', async (e) => {
   const s = await save({ discordAppId: e.target.value });
-  if (s) { e.target.value = s.discordAppId; if (s.discordAppId) toast('Saved. Presence shows up next time Roblox starts, as long as Discord is open.'); }
+  if (s) { e.target.value = s.discordAppId; if (s.discordAppId) toast('Saved. Your status shows while Roblox and Discord are both open.'); }
 });
 $('#discord-help').addEventListener('click', () => {
   window.open('https://discord.com/developers/applications', '_blank', 'noopener');
@@ -610,7 +606,7 @@ function appendLog(line) {
   if (atBottom) logEl.scrollTop = logEl.scrollHeight;
 }
 api.log.on(appendLog);
-$('#copy-log').addEventListener('click', () => { navigator.clipboard.writeText(logEl.textContent); toast('Log copied.'); });
+$('#copy-log').addEventListener('click', () => api.app.copy(logEl.textContent).then(() => toast('Log copied.'), (e) => toast(e.message, 'error')));
 $('#clear-log').addEventListener('click', () => { logEl.textContent = ''; logLines = 0; });
 
 /* ---------------- auto-update ---------------- */
@@ -672,6 +668,7 @@ async function boot() {
     if (info.busy) setBusy(true);
     if (info.running) { setStatus(info.current ? `Playing ${info.current.name}` : 'Roblox is open', 1); }
     renderPlay();
+    if (info.error) toast(info.error, 'error', 15000);
   } catch (e) {
     toast('Could not load settings: ' + e.message, 'error');
   }

@@ -50,7 +50,7 @@ for (const p of SKIES) {
     const file = path.join(res, 'packs', p.id, ...skybox.FACE_FILE(f).split('/'));
     assert.ok(fs.existsSync(file), `${p.id} ${f}`);
     F[f] = readTex(file);
-    assert.strictEqual(F[f].width, 512);
+    assert.strictEqual(F[f].width, 1024);
   }
   const s = seams(F);
   const worst = Math.max(...Object.values(s));

@@ -87,8 +87,8 @@ const SETTINGS = [
     apply: () => ({}),
   },
   {
-    id: 'updates', group: 'Performance', name: 'Update check', desc: 'Skipping the version check starts the build you already have straight away. Reinstall on the Home screen still gets the newest Roblox. Not a Fast Flag.',
-    options: [['auto', 'Check each launch'], ['installed', 'Skip check']],
+    id: 'updates', group: 'Performance', name: 'Update check', desc: 'Starts a moment faster by checking for a new Roblox once a day instead of every launch. Roblox can turn away old versions, so if a game won\'t let you in, switch this back. Not a Fast Flag.',
+    options: [['auto', 'Check each launch'], ['installed', 'Once a day']],
     apply: () => ({}),
   },
 ];

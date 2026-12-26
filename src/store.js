@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const paths = require('./paths');
+const fsx = require('./fsx');
 
 const DEFAULTS = {
   bloomTheme: 'auto',
@@ -22,14 +23,19 @@ const DEFAULTS = {
 };
 
 function readJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return fallback; }
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return fallback; }
+  try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : fallback; } catch {
+    try { fs.writeFileSync(file + '.broken', text); } catch { /* ignore */ } // keep it, don't silently lose settings
+    return fallback;
+  }
 }
 
 function writeJson(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, file);
+  fsx.rename(tmp, file);
 }
 
 function load() {

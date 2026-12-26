@@ -12,6 +12,7 @@ Get **Flower Roblox Setup** from [Releases](https://github.com/grahamhacky/Flowe
 
 **Play**
 - Press **Play** with the box empty to open the Roblox app, or paste a game link / place ID to join that game directly.
+- Private server links and roblox.com share links work too.
 - **Recent** remembers the games you joined (read from Roblox's own log), one click to jump back in.
 - Add your Roblox username in Settings to show your avatar. It's public info only; Flower never asks for your password.
 
@@ -38,12 +39,13 @@ Get **Flower Roblox Setup** from [Releases](https://github.com/grahamhacky/Flowe
   plus **Shuffle each launch**. Skies replace Roblox's default sky
   (`PlatformContent/pc/textures/sky/sky512_*.tex`), so they show in games that don't set their own.
 - **Sky from a 360° photo:** pick any equirectangular panorama (PNG/JPG, about 2:1) and Flower turns it into a seamless sky.
-- **Import pack (.zip):** texture packs (`PlatformContent/pc/textures/...`), sky packs (`sky512_*.tex`) or anything in Roblox's
-  layout. Packs made for Bloxstrap-style launchers work, including ones nested in a folder.
+- **Import pack (.zip):** sky packs (`sky512_*.tex`) or anything in Roblox's folder layout, including packs made for
+  Bloxstrap-style launchers. Flower tells you how many of the files current Roblox still has. Roblox streams grass, brick and most
+  other materials from its servers now, so texture packs can only change studs, plastic, water and skies.
 - **Cursors:** Flower, Bloom, Dot, Crosshair, Ring, Square, Arrow.
 - **Sounds:** Soft (jump, land, footsteps, swim, falling, death), Pop (death only), Quiet steps, 8-bit.
 - **Fonts:** Inter, Nunito, JetBrains Mono, Poppins, Space Grotesk (OFL-licensed; regular and bold faces).
-- **Your own:** a custom cursor PNG, a custom .ttf/.otf, and the Modifications folder (Roblox's layout, e.g. `content/sounds/uuhhh.mp3` is the death sound).
+- **Your own:** a custom cursor PNG, a custom .ttf/.otf, and the Modifications folder (Roblox's layout, e.g. `content/sounds/oof.ogg` and `ouch.ogg` are the death sound).
 - Cursor, sound, font and sky packs are pick-one. Your own files win over the gallery.
 - Originals are backed up and restored when you switch anything off. No reinstall needed.
 - `tools/make_assets.py` and `tools/make_skies.py` regenerate every bundled cursor, sound, spinner, font and sky.
@@ -72,6 +74,8 @@ Locally on Windows (Node 20+):
 npm.cmd install
 npm.cmd start        # run it
 npm.cmd test         # install/mod/flag tests against a fake Roblox CDN
+npm.cmd run test:ui  # clicks through the whole app
+npm.cmd run test:real # downloads the real Roblox and checks every mod still fits
 npm.cmd run dist     # installer in dist\
 ```
 

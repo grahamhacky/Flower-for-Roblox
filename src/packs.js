@@ -18,6 +18,11 @@ const { PNG } = require('pngjs');
 const paths = require('./paths');
 
 const PETAL = [249, 196, 214];
+// Checked against a real install (0.751): the big icon sheets live under ExtraContent, not content.
+const TINT_DIRS = [
+  'content/textures/ui/TopBar', 'content/textures/ui/MenuBar', 'content/textures/ui/Settings/MenuBarIcons', 'content/textures/ui/InGameMenu',
+  'ExtraContent/textures/ui/InGameMenu', 'ExtraContent/textures/ui/ImageSet/InGameMenu', 'ExtraContent/textures/ui/ImageSet/LuaApp',
+];
 
 const PACKS = [
   {
@@ -26,7 +31,7 @@ const PACKS = [
     preview: 'spinner',
     tint: {
       color: PETAL,
-      dirs: ['content/textures/ui/TopBar', 'content/textures/ui/MenuBar', 'content/textures/ui/Settings/MenuBarIcons', 'content/textures/ui/InGameMenu', 'content/textures/ui/ImageSet/InGameMenu', 'content/textures/ui/ImageSet/LuaApp'],
+      dirs: TINT_DIRS,
       skip: ['TouchControls'],
     },
   },
@@ -36,7 +41,7 @@ const PACKS = [
     preview: 'tint',
     tint: {
       color: [178, 238, 212],
-      dirs: ['content/textures/ui/TopBar', 'content/textures/ui/MenuBar', 'content/textures/ui/Settings/MenuBarIcons', 'content/textures/ui/InGameMenu', 'content/textures/ui/ImageSet/InGameMenu', 'content/textures/ui/ImageSet/LuaApp'],
+      dirs: TINT_DIRS,
       skip: ['TouchControls'],
     },
   },
@@ -46,7 +51,7 @@ const PACKS = [
     preview: 'tint',
     tint: {
       color: [212, 194, 247],
-      dirs: ['content/textures/ui/TopBar', 'content/textures/ui/MenuBar', 'content/textures/ui/Settings/MenuBarIcons', 'content/textures/ui/InGameMenu', 'content/textures/ui/ImageSet/InGameMenu', 'content/textures/ui/ImageSet/LuaApp'],
+      dirs: TINT_DIRS,
       skip: ['TouchControls'],
     },
   },
@@ -59,11 +64,11 @@ const PACKS = [
   { id: 'cursor-arrow', name: 'Arrow', category: 'Cursors', group: 'cursor', desc: 'A classic arrow instead of Roblox\'s hand.', preview: 'cursor' },
   {
     id: 'sounds-soft', name: 'Soft', category: 'Sounds', group: 'sounds', desc: 'Rounded, quieter jump, land, footstep, swim and death sounds.',
-    preview: 'sound', sample: 'content/sounds/uuhhh.mp3',
+    preview: 'sound', sample: 'content/sounds/oof.ogg',
   },
-  { id: 'sounds-pop', name: 'Pop', category: 'Sounds', group: 'sounds', desc: 'A cute pop when you reset instead of the groan.', preview: 'sound', sample: 'content/sounds/uuhhh.mp3' },
+  { id: 'sounds-pop', name: 'Pop', category: 'Sounds', group: 'sounds', desc: 'A cute pop when you reset instead of the oof.', preview: 'sound', sample: 'content/sounds/oof.ogg' },
   { id: 'sounds-quiet-steps', name: 'Quiet steps', category: 'Sounds', group: 'sounds', desc: 'Silences footsteps. Everything else stays stock.', preview: 'sound', sample: null },
-  { id: 'sounds-8bit', name: '8-bit', category: 'Sounds', group: 'sounds', desc: 'Arcade blips for jump, land, footsteps, swim and death.', preview: 'sound', sample: 'content/sounds/uuhhh.mp3' },
+  { id: 'sounds-8bit', name: '8-bit', category: 'Sounds', group: 'sounds', desc: 'Arcade blips for jump, land, footsteps, swim and death.', preview: 'sound', sample: 'content/sounds/oof.ogg' },
   { id: 'font-inter', name: 'Inter', category: 'Fonts', group: 'font', desc: 'The clean sans-serif Flower itself uses.', preview: 'font', font: { family: 'Inter' } },
   { id: 'font-rounded', name: 'Nunito', category: 'Fonts', group: 'font', desc: 'Soft and rounded, easy to read.', preview: 'font', font: { family: 'Nunito' } },
   { id: 'font-mono', name: 'JetBrains Mono', category: 'Fonts', group: 'font', desc: 'Monospace, like Flower\'s labels.', preview: 'font', font: { family: 'JetBrains Mono' } },
@@ -210,8 +215,8 @@ function tintFiles(versionDir, pack, listOriginals, original, log = () => {}) {
       out[rel] = dest;
     } catch { failed++; }
   }
-  if (made) log(`Flower UI: tinted ${made} image${made === 1 ? '' : 's'}.`);
-  if (failed) log(`[warn] Flower UI: skipped ${failed} image${failed === 1 ? '' : 's'} it couldn't read.`);
+  if (made) log(`${pack.name}: tinted ${made} image${made === 1 ? '' : 's'}.`);
+  if (failed) log(`[warn] ${pack.name}: skipped ${failed} image${failed === 1 ? '' : 's'} it couldn't read.`);
   return out;
 }
 
@@ -231,11 +236,11 @@ function previewData(resourcesDir, id) {
   const url = (file, mime) => (fs.existsSync(file) ? `data:${mime};base64,${fs.readFileSync(file).toString('base64')}` : '');
   if (p.preview === 'cursor') return { image: url(path.join(dir, 'content/textures/Cursors/KeyboardMouse/ArrowCursor.png'), 'image/png') };
   if (p.preview === 'spinner') return { image: url(path.join(dir, 'content/textures/ui/LoadingScreen/LoadingSpinner.png'), 'image/png') };
-  if (p.preview === 'sound') return { audio: p.sample ? url(path.join(dir, ...p.sample.split('/')), 'audio/mpeg') : '' };
+  if (p.preview === 'sound') return { audio: p.sample ? url(path.join(dir, ...p.sample.split('/')), 'audio/ogg') : '' };
   if (p.preview === 'font') return { font: url(path.join(dir, 'fonts', 'Regular.ttf'), 'font/ttf') };
   if (p.preview === 'sky') return { image: url(p.imported ? path.join(dir, 'preview.png') : path.join(resourcesDir, 'packs', '_previews', id + '.png'), 'image/png') };
   if (p.preview === 'image') return { image: url(path.join(dir, 'preview.png'), 'image/png') };
   return {};
 }
 
-module.exports = { PACKS, BUNDLES, ROOTS, SKY_FACES, byId, all, userDir, userPacks, skyPacks, toggle, applyBundle, active, packFiles, packFont, tintFiles, tintBuffer, describe, previewData };
+module.exports = { PACKS, TINT_DIRS, BUNDLES, ROOTS, SKY_FACES, byId, all, userDir, userPacks, skyPacks, toggle, applyBundle, active, packFiles, packFont, tintFiles, tintBuffer, describe, previewData };

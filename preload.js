@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('flower', {
     close: () => ipcRenderer.send('window', 'close'),
     onMaximized: (cb) => on('window:maximized', cb),
   },
-  app: { info: () => call('app:info') },
+  app: { info: () => call('app:info'), copy: (text) => call('app:copy', text) },
   settings: { get: () => call('settings:get'), set: (p) => call('settings:set', p) },
   flags: { describe: () => call('flags:describe'), preview: (v, c) => call('flags:preview', v, c) },
   roblox: {

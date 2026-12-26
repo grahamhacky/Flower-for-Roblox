@@ -11,7 +11,7 @@ import os, sys, math, struct
 import numpy as np
 from PIL import Image
 
-N = int(os.environ.get('SKY_SIZE', '512'))
+N = int(os.environ.get('SKY_SIZE', '1024'))
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'resources', 'packs')
 
 # (center, right, up) for each face; pixel (x,y) in [0,1] -> c + (2x-1) r + (1-2y) u
@@ -241,7 +241,7 @@ def encode_bc1(rgb):
     return out.tobytes()
 
 def dds_header(w, h, mips):
-    flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000  # caps | height | width | pixelformat | mipcount
+    flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000  # caps | height | width | pixelformat | mipcount | linearsize
     head = struct.pack('<IIIIIII', 124, flags, h, w, max(1, (w + 3) // 4) * max(1, (h + 3) // 4) * 8, 0, mips)
     pf = struct.pack('<II4sIIIII', 32, 0x4, b'DXT1', 0, 0, 0, 0, 0)
     return b'DDS ' + head + b'\0' * 44 + pf + struct.pack('<IIIII', 0x1000, 0, 0, 0, 0)

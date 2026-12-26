@@ -7,7 +7,7 @@ const net = require('net');
 
 const { parseLine, LogWatch } = require('../src/logwatch');
 const { parsePlace } = require('../src/roblox-api');
-const { argFor, CloseDetector } = require('../src/launch');
+const { argFor, CloseDetector, parseSample } = require('../src/launch');
 const { parseManifest, dirFor } = require('../src/deploy');
 const { Presence, encode } = require('../src/discord');
 const tex = require('../src/tex');
@@ -32,10 +32,17 @@ assert.strictEqual(argFor(null), null);
 assert.throws(() => argFor('nope'));
 console.log('✓ game links and launch arguments');
 
+assert.strictEqual(argFor('https://www.roblox.com/games/1818/x?privateServerLinkCode=99'), 'roblox://experiences/start?placeId=1818&linkCode=99');
+assert.strictEqual(argFor('https://www.roblox.com/share?code=abc123&type=Server'), 'roblox://navigation/share_links?code=abc123&type=Server');
+assert.throws(() => argFor('https://notroblox.com/games/1818'));
+assert.deepStrictEqual(parseSample('2 1\r'), { processes: 2, windows: 1 });
+console.log('✓ private server and share links');
+
 // closing detection
 const run = (samples, grace) => { const d = new CloseDetector({ startupGraceMs: grace || 120000 }); const t0 = Date.now(); return samples.findIndex((s, i) => d.update(s, t0 + i * 2500)); };
 const W = { processes: 1, windows: 1 }, BG = { processes: 1, windows: 0 }, NONE = { processes: 0, windows: 0 };
-assert.strictEqual(run([W, W, NONE]), 2, 'all processes gone → closed');
+assert.strictEqual(run([W, W, NONE, NONE]), 3, 'all processes gone → closed');
+assert.strictEqual(run([NONE, W, W, NONE, W]), -1, 'hand-off between processes is not a close');
 assert.strictEqual(run([W, W, BG, BG, BG]), 3, 'window gone, background process lingers → closed after 2 samples');
 assert.strictEqual(run([W, BG, W, BG, BG]), 4, 'brief window loss (teleport) does not close');
 assert.strictEqual(run([BG, BG, BG, W, W]), -1, 'loading without a window yet is still open');

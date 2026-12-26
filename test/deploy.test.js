@@ -30,10 +30,11 @@ const packages = {
   'content-fonts.zip': { 'families\\SourceSansPro.json': JSON.stringify(FAMILY), 'SourceSansPro-Regular.ttf': 'ttf' },
   'content-textures2.zip': {
     'Cursors\\KeyboardMouse\\ArrowCursor.png': 'orig-arrow', 'Cursors\\KeyboardMouse\\ArrowFarCursor.png': 'orig-far',
-    'ui\\TopBar\\moreOff.png': testPng(), 'ui\\ImageSet\\LuaApp\\img_set_1x_1.png': testPng(),
+    'ui\\TopBar\\moreOff.png': testPng(),
     'ui\\InGameMenu\\TouchControls\\jump_button.png': testPng(), 'ui\\LoadingScreen\\LoadingSpinner.png': testPng(),
   },
-  'content-sounds.zip': { 'ouch.ogg': 'orig-ouch', 'uuhhh.mp3': 'orig-uuhhh', 'action_jump.mp3': 'orig-jump' },
+  'content-sounds.zip': { 'ouch.ogg': 'orig-ouch', 'oof.ogg': 'orig-oof', 'action_jump.mp3': 'orig-jump' },
+  'extracontent-textures.zip': { 'ui\\ImageSet\\LuaApp\\img_set_1x_1.png': testPng() },
   'content-brandnew.zip': { 'x.bin': 'new package' },
 };
 const py = `
@@ -182,11 +183,11 @@ const server = http.createServer((req, res) => {
   const top = px('content/textures/ui/TopBar/moreOff.png');
   assert.deepStrictEqual([...top.subarray(0, 4)], [249, 196, 214, 255], 'white icon pixel tinted rose');
   assert.deepStrictEqual([...top.subarray(4, 8)], [220, 30, 40, 255], 'coloured pixel untouched');
-  assert.ok(px('content/textures/ui/ImageSet/LuaApp/img_set_1x_1.png')[1] < 230, 'image set tinted');
+  assert.ok(px('ExtraContent/textures/ui/ImageSet/LuaApp/img_set_1x_1.png')[1] < 230, 'image set tinted');
   assert.strictEqual(px('content/textures/ui/InGameMenu/TouchControls/jump_button.png')[1], 255, 'touch controls skipped');
   const spinner = fs.readFileSync(path.join(dir, 'content/textures/ui/LoadingScreen/LoadingSpinner.png'));
   assert.ok(spinner.equals(fs.readFileSync(path.join(res, 'packs/flower-ui/content/textures/ui/LoadingScreen/LoadingSpinner.png'))), 'flower spinner');
-  assert.notStrictEqual(read('content/sounds/uuhhh.mp3'), 'orig-uuhhh');
+  assert.notStrictEqual(read('content/sounds/oof.ogg'), 'orig-oof');
   assert.notStrictEqual(read('content/sounds/action_jump.mp3'), 'orig-jump');
   const fam = JSON.parse(read('content/fonts/families/SourceSansPro.json'));
   assert.strictEqual(fam.faces[0].assetId, 'rbxasset://fonts/FlowerFont-Regular.ttf');
@@ -201,9 +202,37 @@ const server = http.createServer((req, res) => {
 
   mods.apply(dir, { packs: {} }, res);
   assert.strictEqual(px('content/textures/ui/TopBar/moreOff.png')[1], 255);
-  assert.strictEqual(read('content/sounds/uuhhh.mp3'), 'orig-uuhhh');
+  assert.strictEqual(read('content/sounds/oof.ogg'), 'orig-oof');
   assert.strictEqual(read(arrow), 'orig-arrow');
   console.log('✓ gallery off restores originals');
+
+  // an update must never pull the folder out from under an open game, and a crash mid-apply must not lose originals
+  const busy = await deploy.ensure(() => {}, () => {}, { inUse: true });
+  assert.strictEqual(busy.updated, false);
+  store.state.save({ overlaid: [], added: [] });                       // as if Flower died before saving…
+  mods.apply(dir, { packs: { 'sounds-pop': true } }, res);
+  store.state.save({ overlaid: [], added: [] });                       // …and again after writing the files
+  mods.apply(dir, { packs: { 'sounds-soft': true } }, res);
+  mods.apply(dir, { packs: {} }, res);
+  assert.strictEqual(read('content/sounds/oof.ogg'), 'orig-oof');
+  assert.strictEqual(read('content/sounds/ouch.ogg'), 'orig-ouch');
+  fs.mkdirSync(path.join(paths.mods(), 'content'), { recursive: true });
+  fs.writeFileSync(path.join(paths.mods(), 'RobloxPlayerBeta.dll'), 'swapped');
+  mods.apply(dir, { packs: {} }, res);
+  assert.strictEqual(read('RobloxPlayerBeta.dll'), 'dll');
+  fs.rmSync(path.join(paths.mods(), 'RobloxPlayerBeta.dll'));
+  console.log('✓ originals survive a crash mid-apply; programs are never replaced');
+
+  // slow but steady downloads finish; a dead one moves on to the next mirror
+  const net2 = require('../src/net');
+  const slow = http.createServer((q, a) => { if (q.url === '/dead') { a.write('x'); return; } let i = 0; const t = setInterval(() => { a.write('part'); if (++i === 8) { clearInterval(t); a.end(); } }, 60); });
+  await new Promise((r2) => slow.listen(0, '127.0.0.1', r2));
+  const sb = `http://127.0.0.1:${slow.address().port}`;
+  let bytes = 0;
+  await net2.download([sb + '/dead', sb + '/ok'], path.join(tmp, 'slow.bin'), { md5: crypto.createHash('md5').update('part'.repeat(8)).digest('hex'), stallMs: 200, onBytes: (n) => { bytes += n; } });
+  assert.strictEqual(bytes, 32);
+  slow.closeAllConnections(); slow.close();
+  console.log('✓ slow downloads finish, stalled ones switch mirror');
 
   // offline: falls back to the installed build
   process.env.FLOWER_ROBLOX_CLIENTSETTINGS = 'http://127.0.0.1:1';

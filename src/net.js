@@ -2,6 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { pipeline } = require('stream/promises');
+const fsx = require('./fsx');
 
 const UA = 'FlowerRoblox/1.0 (+https://github.com/grahamhacky/Flower-for-Roblox)';
 
@@ -43,37 +45,46 @@ const md5File = (file) => new Promise((resolve, reject) => {
   fs.createReadStream(file).on('error', reject).on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex')));
 });
 
+/** Streams one URL to `file`, giving up only when no data arrives for `stallMs` (slow internet is fine). */
+async function fetchTo(url, file, onChunk, stallMs) {
+  const ac = new AbortController();
+  let timer;
+  const alive = () => { clearTimeout(timer); timer = setTimeout(() => ac.abort(new Error(`${new URL(url).host} stopped responding`)), stallMs); };
+  alive();
+  const hash = crypto.createHash('md5');
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: ac.signal });
+    if (!res.ok || !res.body) throw new Error(`GET ${url} → ${res.status}`);
+    const tap = async function* () { for await (const chunk of res.body) { alive(); hash.update(chunk); onChunk(chunk.length); yield chunk; } };
+    await pipeline(tap, fs.createWriteStream(file));
+  } finally { clearTimeout(timer); }
+  return hash.digest('hex');
+}
+
 /**
- * Downloads url → dest, streaming, reporting bytes as they arrive. When md5 is given the
- * finished file must match it, otherwise it's deleted and the download is retried.
+ * Downloads to dest from the first of `urls` that delivers it, reporting bytes as they arrive.
+ * When md5 is given the file must match it; a bad copy is thrown away and the next try starts over.
  */
-async function download(url, dest, { md5, onBytes } = {}, tries = 3) {
+async function download(urls, dest, { md5, onBytes = () => {}, stallMs = 30000, rounds = 2 } = {}) {
+  const list = [].concat(urls);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
-  if (md5 && fs.existsSync(dest) && (await md5File(dest)) === md5) { onBytes && onBytes(fs.statSync(dest).size); return dest; }
+  if (md5 && fs.existsSync(dest) && (await md5File(dest)) === md5) { onBytes(fs.statSync(dest).size); return dest; }
   let lastErr;
-  for (let i = 0; i < tries; i++) {
-    const tmp = dest + '.part';
-    let counted = 0;
-    try {
-      const res = await request(url, { timeout: 120000 }, 2);
-      if (!res.ok) throw new Error(`GET ${url} → ${res.status}`);
-      const out = fs.createWriteStream(tmp);
-      const hash = crypto.createHash('md5');
-      for await (const chunk of res.body) {
-        hash.update(chunk);
-        counted += chunk.length;
-        onBytes && onBytes(chunk.length);
-        if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+  for (let r = 0; r < rounds; r++) {
+    for (const url of list) {
+      const tmp = dest + '.part';
+      let counted = 0;
+      try {
+        const got = await fetchTo(url, tmp, (n) => { counted += n; onBytes(n); }, stallMs);
+        if (md5 && got !== md5) throw new Error(`Checksum mismatch for ${path.basename(new URL(url).pathname)}`);
+        fsx.rename(tmp, dest);
+        return dest;
+      } catch (e) {
+        lastErr = e;
+        if (counted) onBytes(-counted); // roll progress back for the next try
+        try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
+        if (e.code === 'ENOSPC') throw new Error('Your disk is full. Free up about 1 GB and try again.');
       }
-      await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
-      const got = hash.digest('hex');
-      if (md5 && got !== md5) throw new Error(`Checksum mismatch for ${path.basename(dest)}`);
-      fs.renameSync(tmp, dest);
-      return dest;
-    } catch (e) {
-      lastErr = e;
-      onBytes && counted && onBytes(-counted); // roll progress back for the retry
-      try { fs.rmSync(tmp, { force: true }); } catch { /* ignore */ }
     }
   }
   throw lastErr;

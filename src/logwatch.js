@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { EventEmitter } = require('events');
+const { StringDecoder } = require('string_decoder');
 const paths = require('./paths');
 
 const PATTERNS = {
@@ -28,7 +29,12 @@ function parseLine(line) {
 }
 
 class LogWatch extends EventEmitter {
-  constructor() { super(); this.timer = null; this.file = null; this.pos = 0; this.rest = ''; this.since = 0; }
+  constructor() { super(); this.timer = null; this.since = 0; this.reset(null); }
+
+  reset(file) { this.file = file; this.pos = 0; this.rest = ''; this.ticks = 0; this.dec = new StringDecoder('utf8'); }
+
+  /** Call before starting Roblox: logs that already exist belong to earlier sessions. */
+  mark() { try { this.old = new Set(fs.readdirSync(paths.robloxLogs())); } catch { this.old = new Set(); } }
 
   /** Starts looking for a Player log created after `since` (ms). */
   start(since = Date.now()) {
@@ -38,14 +44,14 @@ class LogWatch extends EventEmitter {
     this.tick();
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; this.file = null; this.pos = 0; this.rest = ''; }
+  stop() { if (this.timer) clearInterval(this.timer); this.timer = null; this.reset(null); }
 
   findLog() {
     const dir = paths.robloxLogs();
     let best = null;
     try {
       for (const name of fs.readdirSync(dir)) {
-        if (!/player/i.test(name) || !name.endsWith('.log')) continue;
+        if (!/player/i.test(name) || !name.endsWith('.log') || (this.old && this.old.has(name))) continue;
         const st = fs.statSync(path.join(dir, name));
         if (st.mtimeMs < this.since) continue;
         if (!best || st.birthtimeMs > best.t) best = { f: path.join(dir, name), t: st.birthtimeMs || st.mtimeMs };
@@ -55,10 +61,11 @@ class LogWatch extends EventEmitter {
   }
 
   tick() {
-    if (!this.file) {
-      this.file = this.findLog();
+    // Joining another game can start a fresh Roblox process with its own log, so keep looking for a newer one.
+    if (!this.file || ++this.ticks % 4 === 0) {
+      const newest = this.findLog();
+      if (newest && newest !== this.file) { this.reset(newest); this.emit('file', newest); }
       if (!this.file) return;
-      this.emit('file', this.file);
     }
     let fd;
     try {
@@ -69,7 +76,7 @@ class LogWatch extends EventEmitter {
       const buf = Buffer.alloc(Math.min(size - this.pos, 4 * 1048576));
       fs.readSync(fd, buf, 0, buf.length, this.pos);
       this.pos += buf.length;
-      const text = this.rest + buf.toString('utf8');
+      const text = this.rest + this.dec.write(buf);
       const lines = text.split(/\r?\n/);
       this.rest = lines.pop();
       for (const line of lines) {
